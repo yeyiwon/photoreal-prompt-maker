@@ -13,7 +13,7 @@ cp simple/{index.html,app.js,compose.js,region.js,check.js} "$APP/Resources/app/
 cp step04/{area,detect}.js "$APP/Resources/app/step04/"; cp step05/judge.js "$APP/Resources/app/step05/"; cp smart/{server,think,ko,app,eye}.js smart/{index.html,smart.css} "$APP/Resources/app/smart/"
 rsync -a --exclude __pycache__ skp "$APP/Resources/app/"
 # 3D 모델에서 구도 고르기. 견본 이미지와 시험 파일은 넣지 않는다
-cp studio/{index.html,studio.css,app.js,model.js,engine.js,maps.js,compare.js,handoff.js,skp-worker.js,skp-web.zip,server.js,skp.py} "$APP/Resources/app/studio/"
+cp studio/{index.html,studio.css,app.js,model.js,engine.js,maps.js,compare.js,handoff.js,facts.js,skp-worker.js,skp-web.zip,server.js,skp.py} "$APP/Resources/app/studio/"
 rsync -a studio/vendor "$APP/Resources/app/studio/"
 cp skp/vendor/licenses/* "$APP/Resources/licenses/"; cp "${NODE:h:h}/LICENSE" "$APP/Resources/licenses/node.txt"; cp studio/vendor/three/LICENSE "$APP/Resources/licenses/three.txt"
 cp "$NODE" "$APP/MacOS/node"

@@ -32,8 +32,8 @@ const head = (t) => { const w = t.toLowerCase().replace(/[^a-z ]/g, ' ').trim().
 // 2.1: 다른 물건은 칸에서 두 번 보고 전체 보기에서도 나와야 믿는다. 틀린 확인이 7개에서 2개로 줄고, 꼭 알 것은 54/66에서 45/66이 된다
 const VAGUE = /^(?:structure|area|line|lines|background|object|room|space|surface|base|strip|circle|image|model|furniture)$/;
 // look: 원본과 반전본을 견주는 기존 분석기의 답, see: 칸을 나눠 열린 질문을 한 답
-function evidence(look, see) {
-  const seen = V1.readSeen(look); const out = []; const add = (sure, where, text) => out.push({ id: `E${out.length + 1}`, sure, where, text });
+function evidence(look, see, facts) {
+  const seen = V1.readSeen(look); const out = []; let n = 0; const add = (sure, where, text, from = 'image') => out.push({ id: `E${++n}`, sure, where, text, from });
   const w = see.whole || {}; const whole = new Set([look.original, look.mirrored].flatMap((pass) => (pass ? pass.items.map((x) => head(x.thing)) : [])).concat(`${w.layout || ''} ${w.evidence || ''}`.split(/\W+/).map(head)));
   // 시점은 원본, 반전본, 기존 분석기 세 답이 모두 같아야 확인으로 본다
   const kind = (t) => (/without a roof|left out/.test(t) ? VIEWS.open : /outside/.test(t) ? VIEWS.outside : VIEWS.inside); const views = (see.views || []).filter(Boolean); const said = [...(seen ? [look.view] : []), ...views.map((v) => v.view)].map(kind); const one = new Set(said).size === 1;
@@ -47,7 +47,28 @@ function evidence(look, see) {
       const look = both && pair[1] ? said(pair[0]).filter((x) => said(pair[1]).map(head).includes(head(x))) : said(p); add(GENERIC.test(h) ? both && !VAGUE.test(h) : both && whole.has(h), CELLS[i], look.length ? `${p.thing} (${look.join(' ')})` : p.thing); });
     if (a.bare && !/^none$/i.test(a.bare)) add(false, CELLS[i], `plain area: ${a.bare}`); });
   if (see.texts?.length) add(true, 'whole picture', `readable lettering exists: ${see.texts.slice(0, 6).map((t) => `"${t.text}"`).join(', ')}`);
+  const f = model(facts); if (!f) return out;
+  // 3D 모델에서 잰 것은 두 번 본 관찰보다 확실하다. 시점은 모델을 따르고, 이미지로 본 시점 판단은 버린다
+  out.splice(0, out.length, ...out.filter((e) => !e.text.startsWith('view type')));
+  add(true, '', f.view === 'open' ? 'nothing is built above the camera in the 3D model' : `view type: ${MODEL_VIEWS[f.view]}`, 'model');
+  if (f.background.length) add(true, 'whole picture', `empty 3D-viewer background where nothing is designed: ${f.background.join(', ')}`, 'model');
+  if (f.off.length) add(true, 'whole picture', `switched off in the 3D model and not part of this view: ${f.off.join(', ')}`, 'model');
+  if (f.camera.eye !== null) add(true, '', `camera: eye ${f.camera.eye} m above the floor, about ${f.camera.lens} mm lens`, 'model');
+  for (const t of f.things) {
+    t.cells.forEach((c) => add(true, c, t.kind, 'model'));
+    const more = [!SURFACE.has(t.kind) && t.units > 1 && `${t.units} separate pieces`, t.materials.length && `material names say ${t.materials.join(', ')}`, t.textured && 'image textures applied'].filter(Boolean);
+    if (more.length) add(true, 'whole picture', `${t.kind} in the 3D model: ${more.join(', ')}`, 'model');
+  }
   return out;
+}
+// studio/facts.js가 잰 사실. 브라우저에서 오므로 정해진 낱말과 숫자만 받는다
+const MODEL_VIEWS = { inside: VIEWS.inside, cutaway: 'perspective view inside a building whose ceiling is switched off in the 3D model, so nothing is built above' };
+const SURFACE = new Set(['floor', 'walls', 'ceiling', 'glazing']); const WORD = /^[a-z][a-z ]{1,24}$/;
+function model(f) {
+  if (!f || typeof f !== 'object' || !['inside', 'cutaway', 'open'].includes(f.view)) return null; const cells = (l) => (Array.isArray(l) ? l.filter((c) => CELLS.includes(c)) : []); const words = (l) => (Array.isArray(l) ? l.filter((w) => WORD.test(w)).slice(0, 8) : []);
+  const num = (v, lo, hi) => (Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+  return { view: f.view, background: cells(f.background), off: words(f.off), camera: { eye: num(f.camera?.eye, 0, 500), lens: num(f.camera?.lens, 5, 600) ?? 24 },
+    things: (Array.isArray(f.things) ? f.things : []).filter((t) => WORD.test(t?.kind)).slice(0, 12).map((t) => ({ kind: t.kind, cells: cells(t.cells), units: num(t.units, 0, 1e5) ?? 0, materials: words(t.materials), textured: t.textured === true })).filter((t) => t.cells.length) };
 }
 // 추론에는 같은 물건을 한 줄로 묶어 준다. 색 이름은 프롬프트에 쓰지 않으므로 주지 않는다
 const bare = (t) => (t || '').replace(new RegExp(HUES, 'gi'), '').replace(/\b(?:smooth|plain|solid|flat|small|simple)\b/gi, '').replace(/^[\s,]*(?:and|with)?\s*|[\s,]+$/g, '').replace(/\s+/g, ' ');
@@ -272,9 +293,19 @@ async function review(log, d, plan, ev, c, signal) {
 }
 
 // said를 주면 의도 분석을 다시 하지 않고 사용자가 정한 대로 쓴다
-async function make({ look, see, request = '', said: given, w, h }, emit = () => {}, signal) {
-  const log = []; const ev = evidence(look, see); emit('evidence', ev);
-  const said = given ? { ...given, conflicts: [] } : await intent(log, request, signal); await clean(log, said, signal); emit('intent', said);
+const HEARD = new Map(); const MADE = new Map(); // 최근 20개. 서버를 끄면 사라진다
+const remember = (map, key, value) => { map.delete(key); map.set(key, value); if (map.size > 20) map.delete(map.keys().next().value); return value; };
+// 같은 입력이면 같은 답이다(온도 0.2, 씨앗 고정). 그대로 돌려주고, 요구가 같으면 의도 분석을, 이미지가 같으면 분석을(smart/server.js) 건너뛴다
+async function make(input, emit = () => {}, signal) {
+  const key = JSON.stringify([input.look, input.see, input.request || '', input.said || null, input.w, input.h, model(input.facts)]); const old = MADE.get(key);
+  if (old) { emit('reused', true); emit('evidence', old.evidence); emit('intent', old.plan); emit('plan', old.plan); emit('write', old.prompt); return structuredClone(old); }
+  const out = await build(input, emit, signal); remember(MADE, key, structuredClone(out)); return out;
+}
+async function build({ look, see, request = '', said: given, w, h, facts }, emit, signal) {
+  const log = []; const ev = evidence(look, see, facts); emit('evidence', ev);
+  const asked = request.trim(); let said;
+  if (given) { said = { ...given, conflicts: [] }; await clean(log, said, signal); } else if (HEARD.has(asked)) said = structuredClone(HEARD.get(asked)); else { said = await intent(log, request, signal); await clean(log, said, signal); remember(HEARD, asked, structuredClone(said)); }
+  emit('intent', said);
   const plan = { ...await reason(log, ev, said, signal), ...said }; await clean(log, plan, signal); emit('plan', plan);
   const b = core(w, h, plan, ev); const d = draft(plan); emit('write', render(d, b));
   // 2.1: AI 검토와 고쳐 쓰기(한 번에 1분씩, 엉뚱한 지적이 절반쯤)를 뺐다. 규칙에 걸린 장면 문장은 고치지 않고 뺀다. 틀린 말을 넣느니 C의 보존 문장에 맡긴다
@@ -336,4 +367,4 @@ async function korean({ prompt, plan }, emit, signal) {
   if (rest.length) { const r = await ask(log, 'korean', 'Translate each English sentence of an image editing prompt into one plain Korean sentence in the present tense, ending like 유지한다 or 남는다 (never 유지하다). Hangul only, no Chinese characters. Keep every condition, position and negation. lamp = 조명, shelf = 선반, dome = 돔, glazing = 유리창, matte = 무광, weave = 올 짜임, upper left = 왼쪽 위.', JSON.stringify(rest.map((l) => spotKo(l.text))), of({ texts: { ...list(S, rest.length), minItems: rest.length } }), { think: false, signal }); t.texts = r.texts.map((ko) => ({ ko })); await clean(log, t, signal); }
   rest.forEach((l, i) => { const ko = t.texts[i].ko; l.ko = spotsOf(ko) === spotsOf(spotKo(l.text)) ? ko : `${ko} (자리: ${spotsOf(spotKo(l.text)).replace(/,/g, ', ') || '영어 원문 참고'})`; }); return { text: lines.map((l) => `${l.mark}${l.ko || ''}${l.end}`).join('\n'), log };
 }
-module.exports = { ready, evidence, intent, make, repair, korean, review, draft, lint, render, core, head, tidy, MODEL, PARTS, MUST };
+module.exports = { forget: () => { HEARD.clear(); MADE.clear(); }, model, ready, evidence, intent, make, repair, korean, review, draft, lint, render, core, head, tidy, MODEL, PARTS, MUST };

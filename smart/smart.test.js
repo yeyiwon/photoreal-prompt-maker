@@ -4,6 +4,7 @@ let reply = () => ({}); const asked = [];
 const fake = http.createServer((req, res) => { if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'qwen3:8b' }] })); let b = ''; req.on('data', (d) => { b += d; }); return req.on('end', () => { const q = JSON.parse(b); asked.push(q); const a = reply(q, Object.keys(q.format.properties)); if (a === null) { res.statusCode = 500; return res.end('{"error":"model crashed"}'); } return res.end(JSON.stringify({ model: 'fake', message: { content: typeof a === 'string' ? a : JSON.stringify(a), thinking: 't' }, eval_count: 1, prompt_eval_count: 1, total_duration: 1e9 })); }); });
 let T; let S;
 test.before(async () => { await new Promise((r) => { fake.listen(0, '127.0.0.1', r); }); process.env.OLLAMA_URL = `http://127.0.0.1:${fake.address().port}`; T = require('./think.js'); S = require('./server.js'); await new Promise((r) => { S.server.listen(0, '127.0.0.1', r); }); });
+test.beforeEach(() => T?.forget()); // 가짜 답을 바꿔 가며 같은 입력을 다시 보내므로 재사용 기록을 지운다
 test.after(() => { fake.close(); fake.closeAllConnections(); S.server.close(); S.server.closeAllConnections(); });
 
 const pass = (items, more = {}) => ({ items: items.map(([thing, side]) => ({ thing, side, depth: 'front' })), relation: { things: 'x', relation: 'standing alone', anchor: 'y' }, materials: ['wood'], glazing: 'none', shelves: { holds: 'no shelves', gaps: 'no' }, seating: 'no seating', ceiling: { visible: 'no ceiling', shape: 'no ceiling' }, subject: 'room', ...more });

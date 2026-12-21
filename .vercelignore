@@ -39,6 +39,7 @@
 !/studio/maps.js
 !/studio/compare.js
 !/studio/handoff.js
+!/studio/facts.js
 !/studio/skp-worker.js
 !/studio/skp-web.zip
 !/studio/vendor

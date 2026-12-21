@@ -19,7 +19,7 @@ const SEEN = new Map(); // 최근 20장의 분석 결과. 서버를 끄면 사�
 const image = (s) => { const b = Buffer.from(String(s || ''), 'base64'); if (b.length < 100) throw new Error('이미지가 없습니다.'); return b; };
 
 const JOBS = {
-  async think({ image: img, cuts, seen, w, h, request = '', said }, emit, signal) {
+  async think({ image: img, cuts, seen, w, h, request = '', said, facts }, emit, signal) {
     if (!(w > 0 && h > 0)) throw new Error('이미지 크기를 알 수 없습니다.'); let { look, see } = seen || {};
     if (!look || !see) {
       const b = image(img); const key = createHash('sha1').update(b).digest('hex'); emit('stage', 'look'); const a = Date.now();
@@ -28,7 +28,7 @@ const JOBS = {
       if (!see.whole && !see.areas.some(Boolean)) throw new Error('이미지 분석 모델이 답하지 않았습니다. 다시 시도해 주세요.');
       SEEN.delete(key); SEEN.set(key, { look, see }); if (SEEN.size > 20) SEEN.delete(SEEN.keys().next().value); emit('seen', { look, see, seconds: Math.round((Date.now() - a) / 1000) });
     }
-    emit('stage', 'think'); emit('done', await Think.make({ look, see, request: String(request).slice(0, 2000), said, w, h }, emit, signal));
+    emit('stage', 'think'); emit('done', await Think.make({ look, see, request: String(request).slice(0, 2000), said, w, h, facts }, emit, signal));
   },
   async fix({ before, after, cuts = {}, spots = [], request = '', base = '' }, emit, signal) {
     const list = spots.slice(0, 6).filter((s) => Array.isArray(s.box) && s.box.length === 4 && s.box.every(Number.isFinite)); if (!list.length && !request.trim()) throw new Error('고칠 곳을 고르거나 고칠 점을 적어 주세요.');

@@ -5,6 +5,7 @@ import { engine, TONES, LOOK, MAX_LAMPS } from './engine.js';
 import { fromSkp, fromGlb, build } from './model.js';
 import * as maps from './maps.js';
 import { prompt, fix, compare, inside, SAY, LEVELS } from './compare.js';
+import { facts, classify } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null && k !== undefined)); return n; };
@@ -85,9 +86,22 @@ async function render() {
     const blob = await E.still(width, h, (p) => { $('render').textContent = `렌더 중 ${Math.round(p * 100)}%`; }); const url = URL.createObjectURL(blob); const name = `${fileName} ${String(renders.length + 1).padStart(2, '0')}.png`; const iw = 480; const ih = Math.round(iw * h / width); const near = E.maps(cam(), iw, ih).ids; renders.push({ url, name, w: width, h, cam: cam().clone(), ids: { w: iw, h: ih, data: Int32Array.from({ length: iw * ih }, (_, i) => near[i * 4]) } }); base = renders.length - 1; result = null; el('a', { href: url, download: name }).click(); note(`${width}×${h} 이미지를 저장했습니다. ${((performance.now() - t) / 1000).toFixed(1)}초 걸렸습니다.`); drawBottom();
   } catch (e) { console.error(e); note(e.message, true); } finally { busy = false; $('render').disabled = false; $('render').textContent = '렌더 저장'; fit(); if (tab === 'ai') drawRight(); }
 }
+// 프롬프트 화면 안에 들어가 있으면 캡처를 그 화면에 바로 넘긴다. 모델은 열린 채로 남아 구도를 다시 고를 때 다시 읽지 않는다
+const EMBED = window.parent !== window;
+// 지금 구도에서 모델로 확인되는 것(studio/facts.js). 작은 물체 번호 그림 한 장이면 된다
+function measured() {
+  const M = E.model; const w = 480; const h = Math.round(w / (ratio || cam().aspect)); M.sorted ??= classify(M.nodes, M.layers);
+  const at = cam().position; const d = E.floor(at);
+  return facts({ ids: E.maps(cam(), w, h).ids, w, h, nodes: M.nodes, layers: M.layers, materials: M.materials.map((m) => ({ name: m.name, textured: Boolean(m.map) })), paints: M.paints, sorted: M.sorted, eye: d, fov: cam().fov, above: E.above(at) });
+}
+// 같은 모델, 같은 구도, 같은 빛이면 같은 열쇠. 프롬프트 화면이 이미지 분석을 다시 하지 않는다
+const viewKey = (h) => JSON.stringify([key, cam().position.toArray().map((v) => +v.toFixed(3)), cam().quaternion.toArray().map((v) => +v.toFixed(4)), +cam().fov.toFixed(2), width, h, E.look, [...E.model.off].sort(), E.model.layers.map((l) => l.hidden)]);
 async function handoff() { // 지금 구도를 원본 재질과 텍스처 그대로 캡처해 프롬프트 화면으로 넘긴다
   if (busy) return; busy = true; const b = $('render'); b.disabled = true; const h = Math.round(width / (ratio || cam().aspect));
-  try { const blob = await E.still(width, h, (p) => { b.textContent = `캡처 중 ${Math.round(p * 100)}%`; }); await Handoff.put(new File([blob], `${fileName} 구도.png`, { type: 'image/png' })); location.href = '../smart/?from=3d'; } catch (e) { console.error(e); note('캡처를 넘기지 못했습니다. 다시 시도해 주세요.', true); } finally { busy = false; b.disabled = false; b.textContent = '이 구도로 프롬프트 만들기'; fit(); }
+  try {
+    const blob = await E.still(width, h, (p) => { b.textContent = `캡처 중 ${Math.round(p * 100)}%`; }); const file = new File([blob], `${fileName} 구도.png`, { type: 'image/png' }); const got = { file, facts: measured(), view: viewKey(h) };
+    if (EMBED) parent.postMessage({ capture: got }, location.origin); else { await Handoff.put(got); location.href = '../smart/?from=3d'; }
+  } catch (e) { console.error(e); note('캡처를 넘기지 못했습니다. 다시 시도해 주세요.', true); } finally { busy = false; b.disabled = false; b.textContent = '이 구도로 프롬프트 만들기'; fit(); }
 }
 function drawBottom() {
   const cams = E.model.cameras.map((c) => button('', () => { place(c); drawBottom(); }, 'add', { textContent: c.name }));
