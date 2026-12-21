@@ -23,7 +23,7 @@
     target = old.target || 'chatgpt';
     lang = old.lang || 'en';
     Object.assign(hand, old.hand); src.seen = old.seen; ({ request, remark, mode } = old);
-    got = old.got; if (ready?.web) mode = 'hand'; if (mode === 'auto' && !got?.korean) lang = 'en'; if (old.result) { await take(old.result, 'result', true); if (out?.file !== old.result) return; if (old.spots) spots = old.spots; out.signoff = old.signoff || {}; } fixed = old.fixed; which = fixed?.advice || ''; draw();
+    got = old.got; if (ready?.web) mode = 'hand'; if (mode === 'auto' && !got?.korean && !defaultPhoto()) lang = 'en'; if (old.result) { await take(old.result, 'result', true); if (out?.file !== old.result) return; if (old.spots) spots = old.spots; out.signoff = old.signoff || {}; } fixed = old.fixed; which = fixed?.advice || ''; draw();
   }
   const canvas = (bitmap, w, h) => { const g = el('canvas', { width: w, height: h }).getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bitmap, 0, 0, w, h); return g; };
   const fit = (b, long) => { const k = Math.min(1, long / Math.max(b.width, b.height)); return [Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))]; };
@@ -120,7 +120,10 @@
     const boxes = body.spots.slice(0, 6).filter((s) => Array.isArray(s.box) && s.box.length === 4 && s.box.every(Number.isFinite)).map((s) => wide(s.box)); // 서버가 고르는 순서와 같게
     return call('/fix', ready?.cut && boxes.length ? Promise.all([cut(src.data, boxes), cut(out.data, boxes)]).then(([b, a]) => ({ ...body, cuts: { before: b, after: a } })) : body, (type, data, mine) => { if (type === 'stage') mine.step = data === 'look' ? 'look' : 'plan'; else if (type === 'done') { fixed = data; which = data.advice; say('수정 글을 다 썼습니다.'); keep(); } });
   };
-  const translate = () => { const im = src; lang = 'ko'; return got.korean ? (draw(), keep()) : call('/korean', { prompt: got.prompt, plan: { wishes: got.plan.wishes } }, (type, data) => { if (type === 'done' && im === src) { got.korean = data.text; keep(); } }).then(() => { if (!got?.korean) { lang = 'en'; draw(); } }); };
+  function defaultPhoto() {
+    return !!got && got.request === '' && got.plan?.wishes?.length === 0 && got.plan.scope === 'the whole picture';
+  }
+  const translate = () => { const im = src; lang = 'ko'; return (got.korean || defaultPhoto()) ? (draw(), keep()) : call('/korean', { prompt: got.prompt, plan: { wishes: got.plan.wishes } }, (type, data) => { if (type === 'done' && im === src) { got.korean = data.text; keep(); } }).then(() => { if (!got?.korean) { lang = 'en'; draw(); } }); };
   const pick = (label, now, list) => el('div', { className: 'switch wide', role: 'group', ariaLabel: label }, ...list.map(([id, t, go]) => { const b = button(t, go, ''); b.setAttribute('aria-pressed', String(id === now)); return b; }));
 
   const copier = (text) => button('프롬프트 복사', async (e) => { try { await navigator.clipboard.writeText(text ?? $('prompt').value); e.target.textContent = '복사했습니다'; $('transferStatus').textContent = '프롬프트를 복사했어요. 대화창에 붙여넣으세요.'; } catch { const t = $('prompt'); if (t.select) t.select(); else { const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); } $('alert').textContent = '자동으로 복사하지 못해 글을 선택해 두었습니다. 직접 복사해 주세요.'; } }, 'go');
@@ -132,7 +135,12 @@
   const progress = (steps) => { const at = steps.findIndex(([id]) => id === job.step); return [el('ol', { className: 'steps' }, ...steps.map(([, t], i) => el('li', { className: i === at ? 'on' : '' }, el('i', { textContent: i < at ? '✓' : i === at ? '•' : '' }), t, i === at ? el('small', { id: 'clock', textContent: `${Math.round((Date.now() - job.start) / 1000)}초` }) : null))), el('p', { className: 'hint', textContent: `이 컴퓨터의 AI가 생각합니다.${lang === 'ko' && got ? '' : ' 처음 올린 이미지는 1분 남짓, 요구만 바꾸면 30초~1분쯤 걸립니다.'}` }), button('그만두기', () => { job.stop.abort(); job = null; draw(); }, 'text')]; };
 
   function compiled(text, language) {
-    const prompt = Review.compile(text, target, language, src.facts?.camera, mode === 'auto' ? got?.plan?.scope : undefined);
+    const auto = mode === 'auto';
+    const plain = auto
+      ? defaultPhoto()
+      : hand.light === 'soft' && !hand.window && !hand.exposure && !hand.reflection;
+    const prompt = Review.compile(text, target, language, src.facts?.camera, auto ? got?.plan?.scope : undefined,
+      { plain, evidence: auto ? got?.evidence : [], facts: src.facts });
     if (!locks.length) return prompt;
     const prefix = language === 'ko' ? '보존 영역 (왼쪽 위 기준 x, y, 폭, 높이)' : 'Keep these regions intact (x, y, width, height from top left)';
     return [prompt, prefix, ...locks.map(box => box.map(v => Math.round(v * 1000) / 10 + '%').join(', '))].join('\n');
@@ -245,7 +253,7 @@
     }
     try { ready = await (await fetch('/ready')).json(); } catch { ready = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? { eye: '프로그램과 연결되지 않았습니다.' } : { eye: '웹 버전에는 이미지 분석과 요청 이해가 없습니다. 내려받아 실행하는 로컬 버전(Mac, Windows)에서 쓸 수 있습니다.', web: true }; } if (ready.web) { mode = 'hand'; $('mode').hidden = true; $('start').querySelector('span').textContent = '빛과 창을 골라 한국어나 영어로 프롬프트를 만듭니다. 이 웹 버전은 AI 분석 없이 동작하고, 이미지는 브라우저 밖으로 나가지 않습니다.'; } draw(); }
   $('clear').onclick = () => { ++revision; manualEdits = {}; $('after').removeAttribute('src'); resetView(); locks = []; job?.stop.abort(); [src, out].forEach((o) => o && URL.revokeObjectURL(o.url)); src = out = job = got = fixed = null; spots = []; request = remark = ''; $('before').removeAttribute('src'); $('alert').textContent = ''; draw(); keep(); };
-  $('file').onchange = $('swap').onchange = (e) => { if (e.target.files[0]) take(e.target.files[0]); e.target.value = ''; }; $('mode').onclick = (e) => { if (e.target.dataset.mode) { mode = e.target.dataset.mode; if (mode === 'auto' && !got?.korean) lang = 'en'; draw(); keep(); } };
+  $('file').onchange = $('swap').onchange = (e) => { if (e.target.files[0]) take(e.target.files[0]); e.target.value = ''; }; $('mode').onclick = (e) => { if (e.target.dataset.mode) { mode = e.target.dataset.mode; if (mode === 'auto' && !got?.korean && !defaultPhoto()) lang = 'en'; draw(); keep(); } };
   $('target').onchange = e => { target = e.target.value; $('transferStatus').textContent = ''; draw(); keep(); };
   let zoom = 1, dx = 0, dy = 0, drag = null, marking = false;
   const board = $('board');

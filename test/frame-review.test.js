@@ -87,8 +87,8 @@ test('전체 실사화에서만 조명을 다시 만들고 지정한 빛과 재�
   const raw = '05 MATERIAL & SURFACE\n- Each part keeps the base colour it has in Image 1; light may only shift it slightly.\n\n06 PHYSICAL LIGHTING\n- Light: soft neutral daylight with no visible source, falling off gradually with distance.';
   for (const target of ['chatgpt','gemini']) {
     const full = Review.compile(raw,target,'en');
-    assert.match(full,/directional daylight/);
-    assert.match(full,/upholstery weave/);
+    assert.match(full,/available daylight/);
+    assert.doesNotMatch(full,/upholstery weave|glass with angle/);
     assert.doesNotMatch(full,/only shift it slightly|with no visible source/);
     const custom = Review.compile('Light: overcast sky. Keep shadows diffuse.',target,'en');
     assert.match(custom,/overcast sky/);
@@ -97,8 +97,31 @@ test('전체 실사화에서만 조명을 다시 만들고 지정한 빛과 재�
     assert.match(matte,/해질녘 빛/);
     assert.doesNotMatch(matte,/들어온 사광/);
     for (const scope of ['only the light','only the materials']) {
-      assert.doesNotMatch(Review.compile(raw,target,'en',null,scope),/Rebuild the illumination|upholstery weave/);
-      assert.doesNotMatch(Review.compile('지정 영역',target,'ko',null,scope),/빛은 새로 계산|미세한 직조/);
+      assert.doesNotMatch(Review.compile(raw,target,'en',null,scope),/Rebuild the illumination|upholstery weave|architectural photograph/);
+      assert.doesNotMatch(Review.compile('지정 영역',target,'ko',null,scope),/빛은 새로 계산|미세한 직조|건축 잡지/);
     }
   }
+});
+
+test('사진 기본값은 확인된 창 방향과 장면별 재질을 사용한다', () => {
+  const encode = (evidence,things=[],lang='en') => Review.compile('01 TASK DEFINITION','chatgpt',lang,{pitch:-9,fov:47},'the whole picture',{plain:true,evidence,facts:{things}});
+  const right = {from:'image',where:'upper right',sure:true,text:'glazing'};
+  const shelf = {from:'image',where:'lower right',sure:true,text:'bookshelves'};
+  const plain = encode([{...right,sure:false},shelf]);
+  assert.match(plain,/shelf lip/);
+  assert.match(plain,/9° below horizontal/);
+  assert.doesNotMatch(plain,/existing right glazing|On visible tables|TASK DEFINITION/);
+  assert.match(encode([right]),/existing right glazing/);
+  assert.match(encode([right],[],'ko'),/오른쪽 유리창/);
+  for (const uncertain of [encode([],[{kind:'glazing',cells:['upper left']}]),encode([right],[{kind:'glazing',cells:['upper left']}]),encode([right,{...right,where:'lower left'}])]) {
+    assert.doesNotMatch(uncertain,/existing (right|left) glazing/);
+  }
+});
+test('직접 쓴 요구와 편집 범위가 새 사진 지시보다 우선한다',()=>{
+  const custom=Review.compile('Light: overcast. Keep the entrance sign.','chatgpt','en',null,'the whole picture',{plain:false});
+  assert.match(custom,/Keep the entrance sign/);
+  assert.doesNotMatch(custom,/daylight source|available daylight/);
+  const limited=Review.compile('Preserve the original shadows.','gemini','en',null,'only the materials',{plain:true});
+  assert.match(limited,/Preserve the original shadows/);
+  assert.doesNotMatch(limited,/daylight|synthetic shading/);
 });

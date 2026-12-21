@@ -24,24 +24,13 @@ const Review = (() => {
       : 'Keep the view ' + angle + (pitch<0?' below':' above') + ' horizontal.';
   }
   // Apply only to full edits. Never replace a chosen time, light direction or exposure.
-  function photographic(text, lang, scope) {
+  function photographic(text, lang, scope, context) {
     if (scope && scope !== 'the whole picture') return { text };
     if (/change only its light|only its surfaces|빛만 바꾼다|표면만 실제 재료/.test(text)) return { text };
-    const ko = lang === 'ko';
     const neutral = ['Light: soft neutral daylight with no visible source, falling off gradually with distance.',
       '빛: 광원이 보이지 않는 부드럽고 치우치지 않은 낮빛이며, 멀어질수록 서서히 약해진다.'];
     const daylight = neutral.some(line => text.includes(line)) || text.includes('조명은 부드러운 낮빛으로 설정한다.');
-    const light = daylight
-      ? (ko ? '기존 창이나 개구부가 보이면 그쪽에서 들어온 사광이 바닥과 가구를 가로지르게 한다. 빛이 닿는 면과 그늘의 밝기 차이를 뚜렷하게 하고, 안쪽으로 갈수록 부드럽게 어두워지게 한다.'
-        : 'Use directional daylight from existing visible openings where present. Let a broad pool of light rake across the floor and furniture, falling off visibly into shade deeper in the space.')
-      : (ko ? '지정한 조명 조건 안에서 광원과의 거리, 표면 각도와 가림에 따라 빛의 세기를 달리한다.'
-        : 'Within the requested lighting conditions, vary illumination with distance, surface angle and occlusion.');
-    const lead = ko
-      ? '원본에서 구도와 설계를 가져오고 빛은 새로 계산한다. 평평한 3D 음영과 기존 그림자를 교체한다. ' + light + ' 그림자는 물체에서 멀어질수록 부드러워지고, 반사광이 그늘의 질감을 드러내게 한다. 밝은 면은 부드럽게 노출을 누르고 어두운 면은 깊이를 살린다.'
-      : 'Use the reference for geometry and framing. Rebuild the illumination from scratch. Replace the flat CG shading and baked shadows. ' + light + ' Soften shadows away from contact and let bounced light reveal texture in the shade. Keep deep blacks and a gentle highlight roll-off.';
-    const finish = ko
-      ? '마감의 고유색은 유지하되 빛에 따른 명암과 반사는 충분히 달라지게 한다. 보이는 재질에만 적용한다. 천은 미세한 직조와 눌린 부분의 주름, 유리는 비스듬히 볼 때 강해지는 실내 반사와 투과, 바닥은 미세한 거칠기 차이로 표현한다. 창밖 지형이나 건물을 지어내지 않는다.'
-      : 'Preserve intrinsic finish colours while allowing large differences between lit and shaded surfaces. Where visible, show fine upholstery weave and subtle compression at seams, see-through glass with angle-dependent interior reflections, and subtle variations in floor roughness. Keep the exterior view free of invented scenery or buildings.';
+    const lead = photograph(photoPlan(context),lang,daylight);
     const remove = [...neutral,
       'Each part keeps the base colour it has in Image 1; light may only shift it slightly.',
       '각 부분은 이미지 1의 바탕색을 지키며, 빛 때문에 조금만 달라질 수 있다.',
@@ -52,19 +41,93 @@ const Review = (() => {
       if (remove.includes(instruction)) return false;
       return !daylight || !/\b(?:keeps|preserves|retains) (?:its |the )?(?:leaf shading|baked shadows)\b/i.test(instruction);
     });
-    return { text: lines.join('\n'), lead: lead+'\n'+finish };
+    // Keep explicitly chosen exposure, drop the template's conflicting focus instruction.
+    const body = lines.map(line => /^- (A calm professional photograph taken on a tripod|삼각대로 찍은 차분한 전문가 사진)/.test(line)
+      ? line.replace(', sharp from front to back', '').replace('계조가 살아 있으며, 앞부터 뒤까지 또렷하다', '계조가 살아 있다') : line);
+    return { text: body.join('\n'), lead };
   }
-  function compile(text, target, lang, camera, scope) {
+  // Compile a fresh photographic brief for the default task. Only repeated image
+  // observations can confirm a subject. Labels can cue conditional instructions.
+  function photoPlan({ evidence = [], facts } = {}) {
+    const seen = evidence.filter(e => e.sure && e.from === 'image');
+    const visible = pattern => seen.some(e => pattern.test(e.text));
+    const hints = Array.isArray(facts?.things) ? facts.things : [];
+    const glass = /\b(?:windows?|glazing|glass panes?)\b/i;
+    const singleSide = locations => {
+      const sides = new Set(locations.flatMap(s => s.match(/\b(?:left|right|centre|center)\b/g) || []));
+      return sides.size === 1 && !sides.has('centre') && !sides.has('center') ? [...sides][0] : '';
+    };
+    const panes = seen.filter(e => glass.test(e.text) && !/\b(?:no|without|possible|unknown|no visible)\b/i.test(e.text));
+    const side = singleSide(panes.map(e => e.where+' '+e.text));
+    const labels = hints.filter(t => t.kind === 'glazing');
+    const tagged = singleSide(labels.flatMap(t => t.cells || []));
+    const has = (pattern,kind) => visible(pattern) || hints.some(t => t.kind===kind && t.share>=.01);
+    return {
+      side: side && (!labels.length || side===tagged) ? side : '',
+      glass: panes.length>0 || labels.length>0,
+      paper: has(/\b(?:books?|bookcases?|(?:book)?shel(?:f|ves)|magazines?|covers?)\b/i,'bookshelves'),
+      tables: has(/\b(?:tables?|desks?|chairs?|stools?)\b/i,'tables'),
+      upholstery: has(/\b(?:sofas?|couches|upholstery|armchairs?|cushions?)\b/i,'sofas'),
+      leaves: has(/\b(?:trees?|leaves|plants?|foliage)\b/i,'plants'),
+    };
+  }
+
+  function photograph(plan, lang, relight = true) {
+    const line = (en,ko) => lang === 'ko' ? ko : en;
+    const side = line(plan.side,plan.side === 'right' ? '오른쪽' : '왼쪽');
+    const light = !relight ? line(
+      'Respect the specified light. Vary shadow softness with the distance to the casting object.',
+      '지정된 빛을 따르고, 그림자를 드리우는 물체와의 거리에 따라 그림자 가장자리의 부드러움을 달리한다.')
+      : plan.side ? line(
+        'Use the existing '+side+' glazing as a broad daylight source. Meter for the midtones. Avoid theatrical sunbeams and orange colour grading. Let the brightest part of the glass approach white. The far side receives weaker, warmer light bounced from nearby surfaces.',
+        '기존 '+side+' 유리창을 넓은 낮빛 광원으로 쓴다. 과장된 햇살이나 주황색 보정을 피하고 중간 밝기에 노출을 맞춰 유리의 가장 밝은 부분은 흰색에 가까워지게 한다. 반대편에는 주변 표면에서 반사된 따뜻한 빛이 약하게 닿는다.')
+      : line(
+        'Follow the light direction the reference supports. Use broad, uneven available daylight with soft falloff into recesses. Where no source is visible keep it off camera. Avoid invented shafts of sun or window patterns.',
+        '원본에서 확인되는 빛의 방향을 따른다. 넓게 퍼진 자연광이 안쪽으로 갈수록 약해지게 한다. 광원이 보이지 않으면 화면 밖에 둔다. 임의로 햇살 줄기나 창틀 그림자를 만들지 않는다.');
+    const detail = [
+      plan.tables && line('On visible tables and seats let grazing light pick up fine finish variation, the thickness of an edge and the tiny shadow of a joint. Let occasional hairline wipe marks catch the light at a shallow angle. Keep clear tops bare.', '보이는 상판과 좌판에는 스치는 빛으로 미세한 마감 차이와 판 두께, 접합부의 가는 그림자를 살린다. 비스듬히 빛을 받는 부분에만 닦은 흔적이 희미하게 보인다. 빈 상판은 비워 둔다.'),
+      plan.paper && line('Let the thickness of existing paper show only at its edges, without changing ink. Let each shelf lip cast a narrow shadow that widens with distance.', '원래 인쇄를 유지하며 종이 모서리에서만 얇은 두께를 드러낸다. 선반 모서리의 가는 그림자는 멀어지며 퍼진다.'),
+      plan.upholstery && line('Where upholstered, show the soft change of tension at seams, with fibres resolving only close to camera.', '천으로 된 부분은 봉제선 옆의 부드러운 장력 변화를 살리고 가까운 곳에서만 섬유가 보이게 한다.'),
+      plan.glass && line('In existing glass, reflect only the faint shapes already in the room, strongest at oblique angles. Retain the original view beyond the glass with no added detail.', '유리에는 기존 실내의 형태만 희미하게 반사되고 비스듬한 각도에서 반사가 가장 강해진다. 유리 너머는 세부를 추가하지 않고 원본대로 둔다.'),
+      plan.leaves && line('Let backlit leaves transmit light selectively, with overlaps darkening naturally.', '역광을 받은 잎은 부분적으로 빛이 통하고 겹친 곳은 자연스럽게 어둡게 한다.'),
+    ].filter(Boolean);
+    return [
+      line('Make this read as an ordinary on-site architectural photograph in available light. Replace the computer shading inside the fixed outlines. Preserve the actual pale or dark tones of each finish. Give surfaces a low-key, uneven response to light, with barely perceptible handling marks only where hands touch.',
+        '자연광에서 촬영한 일상의 건축 현장 사진처럼 만든다. 고정된 윤곽 안쪽의 인공 음영을 교체한다. 밝고 어두운 각 마감의 고유색을 지킨다. 빛에 따른 미세한 표면 차이를 살리고 손이 닿는 곳에만 희미한 사용감을 남긴다.'),
+      light+' '+line('Use a single exposure. Allow quiet shadows, small reflected colour shifts and smooth highlights without HDR halos. Ground every contact without dark outlines.',
+        '한 번의 노출처럼 그늘을 무리하게 밝히지 않고, 미세한 반사색과 부드러운 밝은 계조를 남긴다. 닿는 곳은 선을 두르지 않고 접촉 그림자로 붙인다.'),
+      detail.join(' ') || line('Show fine differences in surface roughness through reflected light at grazing angles. Retain the existing finish and scale.', '마감과 실제 크기를 유지하며 비스듬한 반사광으로 미세한 거칠기 차이를 드러낸다.'),
+      line('Resolve fine texture near the focus plane. Let distant detail soften slightly through real optics. Preserve straight lines and natural contrast without artificial blur, excessive sharpening, repeating texture or a uniform noise overlay.',
+        '초점면에서는 질감이 보이고 멀어지면 세부 대비만 자연스럽게 낮아진다. 직선은 유지한다. 인위적 흐림, 과한 선명도, 반복 무늬와 균일한 노이즈 효과를 피한다.'),
+    ].filter(Boolean).join('\n\n');
+  }
+
+  function compile(text, target, lang, camera, scope, context) {
     if (!Object.hasOwn(profiles, target)) throw Error('지원하지 않는 대상입니다.');
     const lock = Number.isFinite(camera?.fov) && camera.fov > 0 && camera.fov < 180
       ? (lang === 'ko' ? '캡처 기준 수직 화각 ' : 'Captured vertical field of view ') + camera.fov + '°.'
       : '';
-    const edit = photographic(text,lang,scope);
+    const framing = [lock, pitchLock(camera?.pitch,lang)].filter(Boolean).join(' ');
+    const whole = !scope || scope === 'the whole picture';
+    if (whole && context?.plain === true) {
+      const plan = photoPlan(context);
+      const ko = lang === 'ko';
+      const limits = ko
+        ? '원본 위에 정확히 겹쳐지는 편집을 한다. 원본 테두리 네 변, 비율, 소실점, 모든 가구의 실루엣과 접점, 겹침과 잘린 물체를 그대로 둔다. 추가, 이동, 삭제, 확대, 원근 보정 금지. 빈 곳과 창밖은 원래대로 비워 둔다. 천장·풍경·창문·조명·사람을 만들어 넣지 않는다.'
+        : 'Keep the edit registered to Image 1 as if laid directly over it. Match all four borders, aspect ratio, vanishing points, furniture silhouettes, joints, overlaps and cropped objects pixel for pixel. No zoom, perspective correction, additions, deletions or moves. Leave blank areas and empty views through glass blank. No new ceiling, exterior scenery, windows, lamps or people.';
+      const ink = plan.paper ? (ko
+        ? '인쇄된 부분은 편집 대상에서 제외한다. 선반 안쪽의 빛과 접촉 그림자만 바꾼다.'
+        : 'Exclude printed faces from the edit. Change light and contact shadows on the shelf around them.') : '';
+      const verify = ko ? '마지막으로 원본과 겹쳐 모서리나 표지 위치가 어긋났다면 원본에 맞춘다. 설명 없이 사진 한 장만 출력한다.'
+        : 'Before returning one photo, overlay against Image 1 mentally and restore any shifted corners, cover images or shelf lines. No captions.';
+      return [profiles[target][lang], framing, limits, protect[lang], ink, photograph(plan,lang), verify].filter(Boolean).join('\n\n');
+    }
+    const edit = photographic(text,lang,scope,context);
     text = edit.text;
     const body = target === 'gemini'
       ? text.split(/\n\n/).map(section => section.replace(/^0\d .*\n/, '').replace(/^- /gm, '').replace(/\n/g, ' ')).join('\n\n')
       : text;
-    return [profiles[target][lang], edit.lead, [lock, pitchLock(camera?.pitch,lang)].filter(Boolean).join(' '), protect[lang], body].filter(Boolean).join('\n\n');
+    return [profiles[target][lang], edit.lead, framing, protect[lang], body].filter(Boolean).join('\n\n');
   }
   function manualKo(settings) {
     const light = { soft: '부드러운 낮빛', overcast: '흐린 날의 확산광', morning: '아침빛', dusk: '해질녘 빛' };
