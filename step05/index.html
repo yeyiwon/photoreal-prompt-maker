@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>자동 분석과 결과 확인</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { max-width: 1320px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; }
+  .desk { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 44px; align-items: start; }
+  .left { position: sticky; top: 14px; }
+  .start { display: grid; place-content: center; gap: 10px; min-height: min(62dvh, 560px); padding: 24px; border: 1.5px dashed #a9b0b8; border-radius: 16px; text-align: center; cursor: pointer; }
+  .start:hover { border-color: var(--ink); background: var(--wash); }
+  .start:focus-within, .go:focus-within, .file:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .start b { font-size: 1.75rem; line-height: 1.3; letter-spacing: -.03em; }
+  .start span { color: var(--graphite); }
+  .start .fake { justify-self: center; margin: 14px 0 4px; padding: 14px 28px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 700; }
+  .bar { user-select: none; display: flex; align-items: center; min-height: 44px; margin-bottom: 10px; }
+  .board { position: relative; margin: 0 auto; border-radius: 12px; line-height: 0; overflow: hidden; background: var(--wash); }
+  .board img { display: block; width: 100%; height: auto; }
+  #ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 12px; }
+  #pair figure { margin: 0; }
+  #pair canvas { display: block; width: 100%; border-radius: 8px; background: var(--wash); }
+  #pair figcaption { padding-top: 6px; font-size: .8125rem; font-weight: 600; }
+  .part { padding: 4px 0 26px; }
+  .part + .part { padding-top: 22px; border-top: 1px solid var(--line); }
+  .part h2 { font-size: 1.0625rem; letter-spacing: -.02em; }
+  .part p { margin-top: 6px; }
+  .chips { gap: 6px; margin-top: 8px; }
+  .chips .choice { min-height: 44px; }
+  .list { margin-top: 8px; }
+  .list li { display: flex; align-items: center; gap: 12px; min-height: 60px; border-bottom: 1px solid var(--line); }
+  .wide { flex: 1; min-height: 60px; padding: 8px 0; border: 0; background: none; text-align: left; font-size: .9375rem; font-weight: 600; }
+  .wide small { display: block; font-weight: 400; }
+  .wide[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .wide[aria-pressed="true"] small { display: inline-block; width: 100%; }
+  .trust { flex: none; font-size: .8125rem; font-weight: 600; color: var(--graphite); }
+  .trust.high { color: var(--signal); }
+  .see { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; font-size: .9375rem; }
+  .see input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+  .see small { display: block; }
+  details.more { margin-top: 10px; }
+  details.more summary { display: flex; align-items: center; min-height: 44px; font-size: .9375rem; font-weight: 600; }
+  .paper { max-height: 240px; margin-top: 12px; padding: 14px; overflow: auto; border-radius: 10px; background: var(--wash); font: 400 .875rem/1.6 var(--en); white-space: pre-wrap; word-break: normal; }
+  .go { display: grid; place-items: center; margin-top: 14px; cursor: pointer; text-align: center; }
+  .file { min-height: 44px; display: inline-grid; place-items: center; margin-top: 14px; cursor: pointer; }
+  .warn { margin-top: 12px !important; padding-left: 12px; border-left: 3px solid var(--signal); font-size: .9375rem; }
+  .said:not(:empty) { font-size: .9375rem; font-weight: 600; }
+  .bad, .alert { color: var(--signal); }
+  .alert:not(:empty) { margin: 0 0 16px; font-weight: 600; }
+  @media (max-width: 900px) {
+    body { padding-inline: 16px; }
+    .desk { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .left { top: 0; z-index: 2; padding: 6px 0; background: var(--paper); }
+    .board { max-width: calc(30dvh * var(--ratio)) !important; }
+    .left:has(#pair:not([hidden])) .board { max-width: 50% !important; }
+    .start b { font-size: 1.5rem; }
+    .switch button { min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<header class="head"><h1>자동 분석과 결과 확인</h1><button type="button" class="text" id="again" hidden>처음부터</button></header>
+<main>
+  <p class="alert" id="alert" role="alert"></p>
+  <label class="start" id="start"><input class="sr" type="file" id="file" accept="image/*"><b>모델링 화면을 올려 주세요</b><span>무엇이 어디에 있는지 자동으로 살펴봅니다.</span><span class="fake">이미지 고르기</span><small>이미지는 이 컴퓨터 밖으로 나가지 않습니다.</small></label>
+  <div class="desk" id="desk" hidden>
+    <div class="left">
+      <div class="bar" id="bar"></div>
+      <div class="board" id="board"><img id="photo" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="><canvas id="ink"></canvas></div>
+      <div id="pair" hidden></div>
+    </div>
+    <div id="steps"></div>
+  </div>
+</main>
+<script src="../rules.js"></script>
+<script src="../library.js"></script>
+<script src="../engine.js"></script>
+<script src="../v2/prompt.js"></script>
+<script src="../v2/edges.js"></script>
+<script src="../step02/measure.js"></script>
+<script src="../simple/compose.js"></script>
+<script src="../simple/region.js"></script>
+<script src="../simple/check.js"></script>
+<script src="../step04/area.js"></script>
+<script src="../step04/detect.js"></script>
+<script src="judge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

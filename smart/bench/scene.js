@@ -1,0 +1,4 @@
+// 장면에 맞춰 쓴 문장만 본다(늘 같은 보존 문장은 뺀다): node smart/bench/scene.js <폴더> <이름...>
+const T = require('../think.js'); const [dir, ...names] = process.argv.slice(2);
+for (const n of names) { const d = require(`./${dir}/${n}.json`); if (!d.plan) { console.log(`\n## ${n}\n실패: ${d.error}`); continue; } const fixed = new Set([[1920, 1080], [1200, 900], [2880, 1442]].flatMap(([w, h]) => Object.values(T.core(w, h, d.plan, d.evidence)).flatMap((x) => x.lines)));
+  console.log(`\n## ${n} | ${d.request}\n${d.plan.scene_ko}\n${d.plan.strategy_ko}\n요구: ${d.plan.wishes.map((w) => `${w.said}→${w.decision}`).join(', ')} | 범위: ${d.plan.scope}`); console.log(d.prompt.split('\n').filter((l) => l.startsWith('- ') && (!fixed.has(l.slice(2)) || /^- (?:Light:|Protected|Also|Permitted)/.test(l))).join('\n')); if (d.patched.length) console.log(`뺌: ${d.patched.join(' / ')}`); }

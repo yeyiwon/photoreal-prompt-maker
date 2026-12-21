@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>건축 시각화 스튜디오</title>
+<link rel="stylesheet" href="studio.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+</head>
+<body class="empty">
+<header id="top">
+  <h1 id="name">건축 시각화 스튜디오</h1>
+  <div class="switch" id="modes" role="group" aria-label="움직이는 방법" hidden><button type="button" id="mode-orbit">돌려 보기</button><button type="button" id="mode-walk">걷기</button></div>
+  <label class="plain" id="again" hidden>다른 모델<input class="sr" type="file" id="file" accept=".skp,.glb"></label>
+  <button type="button" class="main" id="render" hidden>렌더 저장</button>
+</header>
+<aside id="left" aria-label="모델"><label class="field"><span class="sr">물체 이름 찾기</span><input type="search" id="find" placeholder="물체 이름 찾기"></label><section id="layers"></section><section><h2>물체</h2><ul id="tree"></ul></section></aside>
+<main id="stage">
+  <label id="start" for="file"><b>3D 모델을 열어 주세요</b><span>SketchUp(.skp) 또는 glTF(.glb)</span><span class="main fake">파일 고르기</span><small>파일은 이 컴퓨터 밖으로 나가지 않습니다.</small></label>
+  <canvas id="view" tabindex="0" aria-label="3D 화면" hidden></canvas>
+  <div id="compare" hidden></div>
+  <p id="note" role="status"></p>
+</main>
+<aside id="right" aria-label="설정"><div class="switch" id="tabs" role="group" aria-label="설정 종류"></div><div id="panel"></div></aside>
+<footer id="bottom" aria-label="저장한 구도와 렌더"></footer>
+<script src="lib/rules.js"></script>
+<script src="lib/library.js"></script>
+<script src="lib/engine.js"></script>
+<script src="lib/v2/prompt.js"></script>
+<script src="lib/v2/edges.js"></script>
+<script src="lib/step02/measure.js"></script>
+<script src="lib/simple/compose.js"></script>
+<script src="lib/simple/region.js"></script>
+<script src="lib/simple/check.js"></script>
+<script src="lib/step04/area.js"></script>
+<script src="lib/step04/detect.js"></script>
+<script src="lib/step05/judge.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

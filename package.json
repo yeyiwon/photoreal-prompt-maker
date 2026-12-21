@@ -1,0 +1,9 @@
+{
+  "name": "photoreal-prompt-maker",
+  "private": true,
+  "scripts": {
+    "start": "node smart/server.js",
+    "test": "node --test test/*.test.js v2/v2.test.js step02/step02.test.js simple/simple.test.js step04/step04.test.js step05/step05.test.js smart/smart.test.js",
+    "docs": "node scripts/rules-doc.js"
+  }
+}

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>네 장 비교 시험</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 48px; align-items: start; }
+  .work section { margin-top: 32px; }
+  .work > div > section:first-child { margin-top: 0; padding-top: 0; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 14px; padding: 4px; border-radius: 12px; background: var(--wash); }
+  .tabs button { min-height: 44px; border: 0; border-radius: 9px; background: none; font-weight: 600; }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .view { overflow: auto; border-radius: 12px; background: var(--wash); }
+  .pair { position: relative; width: 100%; }
+  .pair.big { width: 260%; }
+  .pair img { display: block; width: 100%; }
+  .pair img + img { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .slide[type=range] { width: 100%; min-height: 44px; padding: 0; border: 0; accent-color: var(--ink); }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; }
+  .steps { margin-top: 8px; padding-left: 20px; list-style: decimal; }
+  .steps li { margin-top: 14px; padding-left: 4px; }
+  .steps .main { margin-top: 8px; }
+  .steps input { display: block; max-width: 100%; margin-top: 8px; }
+  .auto { margin-top: 8px; padding-left: 18px; list-style: disc; font-size: .875rem; }
+  .auto li { margin-top: 4px; }
+  .mark { display: grid; grid-template-columns: 1fr 176px; gap: 12px; align-items: center; margin-top: 10px; }
+  .mark label { font-size: .875rem; font-weight: 600; }
+  .mark small { display: block; font-weight: 400; }
+  .mark select { font-size: .875rem; }
+  .total { margin-top: 18px; font-weight: 700; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: .875rem; }
+  th, td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  td + td, th + th { white-space: nowrap; }
+  @media (max-width: 1000px) { .work { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+</style>
+</head>
+<body>
+<header class="top"><h1>네 장 비교 시험</h1><p>같은 원본에 프롬프트 네 가지를 한 번씩 써서 비교합니다. 이미지는 이 컴퓨터 밖으로 나가지 않습니다.</p></header>
+<main>
+  <div class="work">
+    <div>
+      <section>
+        <div class="tabs" id="tabs" role="group" aria-label="프롬프트 고르기"></div>
+        <div class="view" tabindex="0" aria-label="원본과 결과 비교"><div class="pair"><img class="before" src="../v2/benchmark/images/S1-lounge-source.png" alt="라운지 원본 모델링 화면"><img class="after" alt="실사화 결과" hidden></div></div>
+        <label class="sr" for="cut">원본과 결과의 경계</label><input class="slide" id="cut" type="range" min="0" max="100" value="50" disabled>
+        <div class="bar"><button class="text" id="zoom" aria-pressed="false">확대해서 보기</button></div>
+      </section>
+      <section aria-live="polite"><h2>자동으로 확인한 것</h2><ul class="auto" id="auto"></ul></section>
+      <section><h2>네 장의 결과</h2><div class="scroll"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
+        <p class="hint" id="next"></p><button class="text" id="csv">점수표 저장 (CSV)</button></section>
+    </div>
+    <div>
+      <section><h2 id="what"></h2>
+        <ol class="steps">
+          <li>ChatGPT에서 새 채팅을 열고 <a href="../v2/benchmark/images/S1-lounge-source.png" download="라운지-원본.png">라운지 원본</a>을 첨부합니다.</li>
+          <li>이 프롬프트를 붙여 넣습니다.<button class="main" id="copy">프롬프트 복사</button><span class="hint" id="said" role="status"></span></li>
+          <li><label for="file">처음 나온 이미지를 저장해 여기에 넣습니다.</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp"></li>
+        </ol>
+      </section>
+      <section><h2>눈으로 채점</h2><div id="marks"></div><p class="total" id="total" role="status"></p></section>
+    </div>
+  </div>
+</main>
+<script src="../v2/benchmark/data.js"></script>
+<script src="../v2/edges.js"></script>
+<script src="source.js"></script>
+<script src="scene.js"></script>
+<script src="measure.js"></script>
+<script src="score.js"></script>
+<script>
+const $ = (id) => document.getElementById(id); const KEY = 'photoreal-step02';
+const PROMPTS = BENCH.find((s) => s.id === 'S1').prompts; const NAMES = { A: '일반 요청', B: '기존 제작기', C: '문장 개선', D: '문장 개선과 확인 목록' };
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+let now = 'A'; let marks = { A: {}, B: {}, C: {}, D: {} }; const shots = {};
+try { marks = { ...marks, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* 저장을 막은 브라우저에서는 이번 화면에서만 기억한다 */ }
+
+Object.keys(NAMES).forEach((k) => { $('tabs').append(el('button', { textContent: k, title: NAMES[k], onclick: () => { now = k; $('file').value = ''; $('said').textContent = ''; show(); } })); $('head').append(...(k === 'A' ? [el('th', { textContent: '항목' })] : []), el('th', { textContent: k })); });
+Score.ITEMS.forEach((t) => $('marks').append(el('div', { className: 'mark' }, el('label', { htmlFor: t.id }, `${t.ko} (${t.max})`, el('small', { className: 'hint', textContent: t.ask })),
+  el('select', { id: t.id, onchange: (e) => { if (e.target.value === '') delete marks[now][t.id]; else marks[now][t.id] = Number(e.target.value); try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch { /* 위와 같다 */ } show(); } },
+    el('option', { value: '', textContent: '고르기' }), ...(t.keep ? Score.KEPT : Score.REAL).map((w, n) => el('option', { value: n, textContent: w }))))));
+
+const said = (r) => (r.score === null ? '' : r.failed ? `실패, ${r.score}점` : `${r.score}점`);
+function show() {
+  [...$('tabs').children].forEach((b) => b.setAttribute('aria-pressed', b.textContent === now)); $('what').textContent = `${now}. ${NAMES[now]}`;
+  Score.ITEMS.forEach((t) => { $(t.id).value = marks[now][t.id] ?? ''; });
+  const r = Score.grade(marks[now]);
+  $('total').textContent = r.score === null ? '여덟 항목을 모두 고르면 점수가 나옵니다.' : r.failed ? `실패, ${r.score}점. 원본과 달라진 항목: ${r.broken.join(', ')}. 이런 경우 ${Score.CAP}점을 넘을 수 없습니다.` : `${r.score}점`;
+  const s = shots[now]; const after = document.querySelector('.after'); after.hidden = !s; if (s) after.src = s.url; else after.removeAttribute('src'); $('cut').disabled = !s;
+  $('auto').replaceChildren(...(s ? s.notes : ['결과 이미지를 넣으면 구도, 건축 선, 빈 천장, 색을 확인합니다. 가구 개수와 사진다움은 눈으로 봐야 합니다.']).map((t) => el('li', { textContent: t })));
+  const all = Object.keys(NAMES).map((k) => Score.grade(marks[k]));
+  $('rows').replaceChildren(...Score.ITEMS.map((t) => el('tr', {}, el('td', { textContent: t.ko }), ...Object.keys(NAMES).map((k) => el('td', { textContent: marks[k][t.id] === undefined ? '' : t.max * marks[k][t.id] / 4 })))), el('tr', {}, el('th', { textContent: '합계' }), ...all.map((x) => el('th', { textContent: said(x) }))));
+  $('next').textContent = all.every((x) => x.score !== null) ? Score.advice(Object.fromEntries(Object.keys(NAMES).map((k, i) => [k, all[i]]))) : '네 장을 모두 채점하면 반복 실험이 필요한지 알려 줍니다.';
+}
+
+const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+const pixels = (i, w, h) => { const c = el('canvas', { width: w, height: h }); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, w, h); return x.getImageData(0, 0, w, h); };
+$('file').onchange = async () => {
+  const f = $('file').files[0]; if (!f) return; const k = now; const url = URL.createObjectURL(f); let a; let b;
+  try { [a, b] = await Promise.all([load(SOURCE), load(url)]); } catch { URL.revokeObjectURL(url); $('file').value = ''; $('auto').replaceChildren(el('li', { textContent: '이 파일을 열 수 없습니다. PNG, JPG, WEBP 이미지를 골라 주세요.' })); return; }
+  if (shots[k]) URL.revokeObjectURL(shots[k].url); const shot = shots[k] = { url, notes: ['확인하는 중'] }; show(); await new Promise((r) => setTimeout(r, 60));
+  const off = (b.naturalWidth / b.naturalHeight) / (1600 / 801) - 1; const notes = [];
+  if (Math.abs(off) > 0.02) notes.push(`화면 비율이 원본과 ${Math.abs(off * 100).toFixed(0)}% 다릅니다. 잘리거나 늘어났을 수 있어 나머지 자동 확인은 하지 않았습니다.`);
+  else {
+    const d = EdgeCheck.drift(pixels(a, 320, 160), pixels(b, 320, 160)); const bad = Measure.flags(Measure.compare(pixels(a, 1600, 801), pixels(b, 1600, 801), SCENE));
+    notes.push(d.score < 0.25 ? '구도가 원본과 거의 겹치지 않습니다.' : `구도 차이: 가로 ${d.x.toFixed(1)}%, 세로 ${d.y.toFixed(1)}%, 크기 ${d.scale.toFixed(0)}%`,
+      bad.lines.length ? `자리를 찾지 못한 건축 선: ${bad.lines.join(', ')}` : `기둥, 천장 띠, 창틀, 바닥 경계 ${SCENE.lines.length}곳이 제자리에 있습니다.`,
+      bad.empty.length ? `비어 있던 곳에 무언가 보입니다: ${bad.empty.join(', ')}. 조명이나 물건이 생겼는지 확인하세요.` : '빈 천장과 탁자 위에서 새로 생긴 것을 찾지 못했습니다.',
+      bad.colours.length ? `색조가 많이 달라진 곳: ${bad.colours.join(', ')}` : '확인한 여덟 면의 색조가 크게 달라지지 않았습니다.');
+  }
+  shot.notes = notes; if (shots[k] === shot && now === k) show();
+};
+$('cut').oninput = () => document.querySelector('.pair').style.setProperty('--cut', `${$('cut').value}%`);
+$('zoom').onclick = () => { const on = document.querySelector('.pair').classList.toggle('big'); $('zoom').setAttribute('aria-pressed', on); $('zoom').textContent = on ? '화면에 맞추기' : '확대해서 보기'; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(PROMPTS[now]); $('said').textContent = `${now} 프롬프트를 복사했습니다.`; } catch { prompt('자동 복사가 막혔습니다. 아래 글을 복사하세요.', PROMPTS[now]); } };
+$('csv').onclick = () => {
+  const rows = [['프롬프트', ...Score.ITEMS.map((t) => `${t.ko}(${t.max})`), '합계', '실패'], ...Object.keys(NAMES).map((k) => { const r = Score.grade(marks[k]); return [k, ...Score.ITEMS.map((t) => (marks[k][t.id] === undefined ? '' : t.max * marks[k][t.id] / 4)), r.score ?? '', r.failed ? r.broken.join(' / ') : '']; })];
+  const url = URL.createObjectURL(new Blob([`\ufeff${rows.map((r) => r.map((c) => `"${c}"`).join(',')).join('\n')}`], { type: 'text/csv' })); el('a', { href: url, download: 'STEP02-점수표.csv' }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>STEP 03 화면 시안</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  .demo { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--line); color: var(--graphite); font-size: .8125rem; }
+  .demo .switch button { min-height: 32px; font-size: .8125rem; }
+  .steps-nav { display: flex; gap: 4px 26px; margin: 0 0 22px; padding: 0; }
+  .steps-nav button { min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--graphite); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
+  .steps-nav button[aria-current] { border-color: var(--ink); color: var(--ink); }
+  .steps-nav button:disabled { color: #8a929b; cursor: default; }
+  .desk { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 48px; align-items: start; }
+  .sheet-view { position: sticky; top: 16px; }
+  .frame { border-radius: 12px; overflow: hidden; }
+  .frame.big { max-height: 70dvh; overflow: auto; }
+  .frame.big .board { width: 250%; }
+  .board { position: relative; overflow: hidden; background: var(--wash); line-height: 0; }
+  .board img { display: block; width: 100%; }
+  .board .after { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .board .edge { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .45); pointer-events: none; }
+  .board canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .board canvas.pick { cursor: crosshair; }
+  .board canvas:focus-visible { outline-offset: -4px; }
+  .tag { position: absolute; padding: 3px 8px; border-radius: 6px; background: var(--ink); color: #fff; font-size: .75rem; font-weight: 700; line-height: 1.4; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; }
+  .slide[type=range] { width: 100%; min-height: 44px; padding: 0; border: 0; accent-color: var(--ink); }
+  .panel h2 { font-size: 1.25rem; line-height: 1.35; letter-spacing: -.02em; text-wrap: balance; }
+  .panel h3 { margin-top: 0; font-size: .9375rem; }
+  .panel > p { margin-top: 8px; color: var(--graphite); font-size: .9375rem; }
+  .ask-one { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); border-inline: 0; border-bottom: 0; margin-inline: 0; padding-inline: 0; padding-bottom: 0; min-width: 0; }
+  .ask-one legend { float: left; width: 100%; padding: 0 0 2px; font-size: .9375rem; font-weight: 700; }
+  .ask-one .chips { padding-top: 10px; margin-top: 0; }
+  .ask-one legend + * { clear: both; }
+  .chips .choice { min-height: 44px; }
+  .chips .choice:disabled { border-color: var(--line); color: #8a929b; cursor: default; }
+  .marks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+  .kept { margin-top: 10px; }
+  .kept li, .found li { padding: 11px 0; border-top: 1px solid var(--line); font-size: .9375rem; }
+  .kept li:first-child { border-top: 0; }
+  .kept b, .found b { display: block; font-weight: 600; }
+  .kept span, .found span { display: block; color: var(--graphite); font-size: .8125rem; }
+  .found { margin-top: 18px; }
+  .found .look { color: var(--signal); font-weight: 600; }
+  .found .switch { margin-top: 8px; }
+  .found .switch button { min-height: 40px; }
+  .go { margin-top: 28px; }
+  .go + .hint { margin-top: 10px; }
+  .told { margin-top: 14px; padding-left: 20px; list-style: decimal; font-size: .9375rem; }
+  .told li { margin-top: 8px; padding-left: 4px; }
+  .paper { max-height: 320px; margin-top: 12px; padding: 16px; overflow: auto; border-radius: 10px; background: var(--wash); font: 400 .875rem/1.6 var(--en); white-space: pre-wrap; word-break: normal; }
+  details.more { margin-top: 24px; border-bottom: 0; }
+  .sample { margin-top: 18px; }
+  @media (max-width: 1000px) {
+    body { padding-inline: 16px; }
+    .desk { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .sheet-view { z-index: 1; top: 0; padding-top: 8px; background: var(--paper); }
+    .steps-nav { justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; overflow-x: auto; }
+    .steps-nav button { font-size: .875rem; }
+    .switch button, .demo .switch button { min-height: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="demo"><span>화면 시안입니다. 라운지 예시로만 움직이고 기존 앱과 연결되어 있지 않습니다.</span><span id="demo-result" hidden>비교 예시 <span class="switch" role="group" aria-label="비교에 쓸 예시 결과"><button type="button" data-run="C" aria-pressed="true">잘 지켜진 결과</button><button type="button" data-run="D" aria-pressed="false">조명이 생긴 결과</button></span></span></div>
+<header class="top"><h1>실사화 프롬프트</h1><p>모델링 화면을 보고 ChatGPT에 보낼 글을 써 줍니다.</p></header>
+<main>
+  <nav aria-label="작업 순서"><ol class="steps-nav" id="steps"></ol></nav>
+  <div class="desk">
+    <div class="sheet-view">
+      <div class="frame" id="frame"><div class="board" id="board">
+        <img id="before" alt="라운지 모델링 화면">
+        <img id="after" class="after" alt="ChatGPT가 만든 결과" hidden>
+        <i class="edge" id="edge" hidden></i>
+        <canvas id="ink" width="1200" height="601" aria-label="모델링 화면. 화살표로 십자를 옮기고 Enter로 면을 고릅니다."></canvas>
+      </div></div>
+      <div id="cut-row" hidden><label class="sr" for="cut">원본과 결과의 경계</label><input class="slide" id="cut" type="range" min="0" max="100" value="50"><p class="hint">왼쪽이 원본, 오른쪽이 결과입니다. 막대를 움직여 같은 자리를 비교하세요.</p><button type="button" class="text" id="big" aria-pressed="false">크게 보기</button></div>
+      <p class="hint" id="under" role="status"></p>
+    </div>
+    <section class="panel" id="panel" tabindex="-1" aria-live="off"></section>
+  </div>
+</main>
+<script src="../rules.js"></script>
+<script src="../library.js"></script>
+<script src="../engine.js"></script>
+<script src="../v2/prompt.js"></script>
+<script src="../simple/compose.js"></script>
+<script src="../simple/region.js"></script>
+<script src="sample.js"></script>
+<script src="mockup.js"></script>
+</body>
+</html>

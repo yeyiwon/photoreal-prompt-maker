@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>실사화 프롬프트 제작기 사용 방법</title>
+<style>
+body { max-width: 680px; margin: 0 auto; padding: 48px 24px 96px; color: #15181c; background: #fff; font: 16px/1.7 "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+h1 { font-size: 1.625rem; line-height: 1.3; letter-spacing: -.02em; }
+h2 { margin: 48px 0 8px; font-size: 1.1875rem; }
+h3 { margin: 28px 0 4px; font-size: 1rem; }
+li { margin: 6px 0; } ol, ul { padding-left: 1.4em; }
+code { padding: 1px 5px; border-radius: 5px; background: #f4f5f6; font-size: .9em; }
+a { color: inherit; }
+table { width: 100%; border-collapse: collapse; } th, td { padding: 8px 12px 8px 0; border-bottom: 1px solid #d9dde1; text-align: left; vertical-align: top; }
+p.note { color: #59606a; font-size: .9375rem; }
+</style>
+</head>
+<body>
+<h1>실사화 프롬프트 제작기</h1>
+<p>모델링 화면을 올리고 원하는 점을 말하듯 적으면, 컴퓨터 안의 AI가 이미지를 보고 생각해 ChatGPT에 붙여 넣을 영어 프롬프트를 씁니다. 이미지를 직접 만들지는 않습니다. 실사화는 본인의 ChatGPT에서 합니다.</p>
+
+<h2>내 컴퓨터에서 되나요?</h2>
+<table>
+<tr><th>컴퓨터</th><th>쓸 수 있는 것</th></tr>
+<tr><td>Apple 칩 Mac, macOS 27, Apple Intelligence 켬, Ollama 설치</td><td>자동 추론까지 모두</td></tr>
+<tr><td>위 조건이 하나라도 빠진 Apple 칩 Mac (macOS 14 이상)</td><td>앱의 ‘직접 설정’. AI 없이 검증된 문장에 빛과 창의 방향만 고릅니다.</td></tr>
+<tr><td>Windows, Intel Mac</td><td>‘브라우저용.html’. 자동 추론은 없습니다.</td></tr>
+</table>
+<p class="note">추론 모델은 메모리를 7GB쯤 씁니다. 메모리 16GB 이상을 권합니다. 48GB인 Mac에서만 시험했고, 그보다 작은 Mac에서는 확인하지 못했습니다.</p>
+
+<h2>처음 한 번만 준비하기</h2>
+<ol>
+  <li>‘실사화 프롬프트 제작기’ 앱을 응용 프로그램 폴더로 옮겨 엽니다. 확인되지 않은 개발자의 앱이라며 막히면, 보낸 사람을 믿을 수 있을 때만 시스템 설정의 ‘개인정보 보호 및 보안’에서 ‘그래도 열기’를 누르세요. Apple 개발자 인증을 받지 않은 앱이라 나오는 안내입니다.</li>
+  <li>시스템 설정의 ‘Apple Intelligence 및 Siri’에서 Apple Intelligence를 켭니다. 이미지를 보는 데 쓰입니다.</li>
+  <li><a href="https://ollama.com/download">ollama.com/download</a>에서 Ollama를 받아 설치하고 한 번 엽니다. 무료이고 가입하지 않아도 됩니다. 생각하고 글을 쓰는 데 쓰입니다.</li>
+  <li>‘터미널’ 앱을 열어 <code>ollama pull qwen3:8b</code>를 붙여 넣고 return을 누릅니다. 5.2GB를 한 번 내려받습니다.</li>
+</ol>
+<p>준비가 덜 됐으면 앱 화면에 무엇이 빠졌는지 나옵니다. 준비를 마친 뒤에는 인터넷 없이도 프롬프트를 만들 수 있습니다. ChatGPT를 쓸 때만 인터넷이 필요합니다.</p>
+
+<h2>프롬프트 만들기</h2>
+<ol>
+  <li>SketchUp 등에서 화면을 PNG로 저장해 올립니다. 끌어다 놓거나 붙여 넣어도 됩니다.</li>
+  <li>원하는 점을 평소 말하듯 적습니다. 예: “해질녘처럼 따뜻하게. 책장은 절대 바꾸지 마.” 비워 두면 원본을 그대로 지키며 사진처럼 만듭니다.</li>
+  <li>‘프롬프트 만들기’를 누르고 기다립니다. 처음 올린 이미지는 1분 남짓, 요구만 바꾸면 30초~1분쯤 걸립니다. 서로 부딪치는 요구가 있으면 어느 쪽을 따를지 묻습니다.</li>
+  <li>‘프롬프트 복사’를 누르고, <a href="https://chatgpt.com/">ChatGPT</a>의 새 채팅에 같은 이미지를 첨부해 붙여 넣습니다.</li>
+  <li>프롬프트는 상자 안에서 바로 고칠 수 있습니다. 고친 글이 복사되고, ‘고친 글 되돌리기’로 처음 글로 돌아갑니다. 요구를 바꾸려면 ‘요구를 바꿔 다시 쓰기’를 누릅니다. 같은 이미지는 다시 보지 않아 더 빨리 끝납니다.</li>
+</ol>
+<p>무엇을 보고 어떻게 판단했는지는 ‘이렇게 판단했습니다’에서 볼 수 있습니다. 한국어로 바꿔 읽을 수도 있습니다.</p>
+
+<h2>결과를 고치기</h2>
+<ol>
+  <li>ChatGPT에서 받은 이미지를 ‘결과 올려서 고치기’로 올립니다.</li>
+  <li>원본과 달라 보이는 곳이 표시됩니다. 빛 때문에 달라 보이는 곳도 섞여 있으니 고칠 곳만 고릅니다.</li>
+  <li>‘수정 프롬프트 만들기’를 누르면 그 자리만 고치는 글과 처음부터 다시 만드는 글이 나오고, 어느 쪽이 나은지 알려 줍니다.</li>
+</ol>
+
+<h2>알아 두세요</h2>
+<ul>
+  <li>프롬프트는 원본을 지켜 달라고 부탁하는 글입니다. 결과가 원본과 똑같거나 글자가 정확하다고 보장하지 못합니다.</li>
+  <li>AI가 이미지를 잘못 볼 수 있습니다. 확실하지 않은 것은 단정하지 않고 따로 알려 줍니다.</li>
+  <li>이미지와 글은 컴퓨터 밖으로 나가지 않습니다. 마지막 작업만 이 컴퓨터의 브라우저에 남아, 다시 켜면 이어집니다. ‘지우기’를 누르면 없어집니다.</li>
+</ul>
+
+<h2>안 될 때</h2>
+<ul>
+  <li>끝내기: Dock의 앱 아이콘을 오른쪽 클릭해 ‘종료’를 누르거나, 앱이 앞에 있을 때 ⌘Q를 누릅니다. 하던 작업은 다음에 열 때 이어집니다.</li>
+  <li><b>화면이 닫혔어요:</b> Dock의 앱 아이콘을 다시 누릅니다.</li>
+  <li><b>AI 추론을 쓸 수 없다고 나와요:</b> Ollama 앱이 켜져 있는지 보고 ‘다시 확인’을 누릅니다.</li>
+  <li><b>너무 느려요:</b> 다른 무거운 프로그램을 끕니다. 급하면 ‘직접 설정’을 쓰세요.</li>
+</ul>
+
+<h2>예전 기능 (선택)</h2>
+<p>SketchUp의 현재 시점 가져오기, .skp 파일 열기(Blender 5 이상 필요), 참고 이미지 함께 쓰기는 ‘직접 설정’ 아래의 ‘예전 화면’에 그대로 있습니다. SketchUp 연결은 시험용 프로그램으로만 확인했고 실제 SketchUp에서는 확인하지 못했습니다.</p>
+</body>
+</html>

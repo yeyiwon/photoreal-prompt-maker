@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>실사화 프롬프트 제작기</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23090a0c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>실사화 프롬프트</h1>
+  <p>모델링 화면을 보고 ChatGPT에 보낼 프롬프트를 써 줍니다.</p>
+</header>
+
+<main id="view-prompt">
+  <form class="work" id="work">
+    <div class="stage">
+      <img id="photo" alt="" hidden>
+      <canvas id="model-view" tabindex="0" role="application" aria-label="스케치업 모델. 화살표로 돌리고 W, A, S, D로 움직입니다." hidden></canvas>
+      <label class="drop" id="drop">
+        <input type="file" id="files" accept="image/*,.skp" multiple>
+        <b id="drop-title">캡처 이미지를 놓으세요</b>
+        <span id="drop-note">눌러서 골라도 됩니다. 이미지는 이 컴퓨터 밖으로 나가지 않습니다.</span>
+      </label>
+      <p class="looking" id="opening" role="status" hidden></p>
+    </div>
+    <p class="status" id="file-status" role="status"></p>
+    <div class="grab" id="grab-row" hidden>
+      <button type="button" class="choice" id="grab">SketchUp 현재 시점 가져오기</button>
+      <p class="hint" id="grab-status" role="status"></p>
+      <button type="button" class="text" id="grab-retry" hidden>다시 시도</button>
+    </div>
+    <div id="aim" hidden>
+      <div class="controls" id="controls" role="toolbar" aria-label="카메라">
+        <div class="switch" id="modes" role="group" aria-label="끌기 동작"></div>
+        <button type="button" class="text" id="undo">되돌리기</button>
+        <button type="button" class="text" id="fit">화면 맞춤</button>
+        <button type="button" class="text" id="level">수평으로 보기</button>
+        <button type="button" class="text" id="nearer">가까이</button>
+        <button type="button" class="text" id="farther">멀리</button>
+        <button type="button" class="text" id="lock" aria-pressed="false">시점 잠금</button>
+      </div>
+      <p class="hint" id="aim-help"></p>
+      <section><h2>저장된 시점</h2><div class="chips" id="scenes"></div></section>
+      <section>
+        <h2>어떤 컷인가요?</h2>
+        <div class="chips" id="goals"></div>
+        <p class="hint" id="advice" role="status"></p>
+        <div class="candidates" id="candidates" hidden></div>
+      </section>
+      <section id="tags-section" hidden><h2>파일에서 꺼 둔 태그</h2><p class="hint">눌러서 이 화면에만 켭니다. 스케치업 파일은 바뀌지 않습니다.</p><div class="chips" id="tags"></div></section>
+      <p class="hint" id="file-info"></p>
+      <button type="button" class="main" id="shoot">이 시점으로 프롬프트 만들기</button>
+      <button type="button" class="text" id="cancel-aim" hidden>이전 캡처로 돌아가기</button>
+    </div>
+    <div class="tools" id="tools" hidden>
+      <button type="button" class="text" id="reaim" hidden>시점 다시 잡기</button>
+      <button type="button" class="text" id="save-shot" hidden>캡처 저장</button>
+      <label class="text add"><input type="file" id="swap" accept="image/*,.skp">이미지 바꾸기</label>
+      <label class="text add"><input type="file" id="add" accept="image/*" multiple>참고 이미지 추가</label>
+    </div>
+    <label class="ask">원하는 빛이나 분위기
+      <textarea id="request" rows="1" placeholder="비워 두어도 됩니다. 예: 흐린 날" autocomplete="off" spellcheck="false" enterkeyhint="done"></textarea>
+    </label>
+    <section class="views" id="views" aria-label="새 구도 후보" hidden><h2>새 구도</h2><div class="chips" id="view-options"></div></section>
+    <section id="hand" hidden>
+      <h2>어떤 화면인가요?</h2>
+      <p class="hint">고르지 않아도 프롬프트는 나옵니다. 고르면 그 화면에 맞는 문장으로 바뀝니다.</p>
+      <div class="chips" id="hand-views" role="group" aria-label="화면 종류"></div>
+    </section>
+    <section id="seen" hidden>
+      <h2 id="seen-title">이미지에서 본 것</h2>
+      <p class="hint" id="seen-view"></p>
+      <div class="chips" id="seen-features"></div>
+      <div class="inline" id="edit-box" hidden><input type="text" id="edit-text" aria-label="항목 고치기"><button type="button" class="choice" id="edit-save">바꾸기</button><button type="button" class="choice" id="edit-drop"></button></div>
+      <div class="inline"><input type="text" id="add-text" aria-label="빠진 것 추가" placeholder="빠진 것 추가. 예: 왼쪽 창"><button type="button" class="choice" id="add-item">추가</button></div>
+      <div id="unsure" hidden><p class="hint">확실하지 않아 넣지 않은 것. 실제로 보이면 누르세요.</p><div class="chips" id="unsure-items"></div></div>
+      <label class="called">이 공간이나 물건의 이름<input type="text" id="called" placeholder="비워 두어도 됩니다. 예: 서점"></label>
+      <p class="hint" id="unknown"></p>
+      <div id="ask-materials"><h2>실제 재질</h2><p class="hint">모델링 색만으로는 확실하지 않습니다. 맞는 것만 고르세요.</p><div class="chips" id="materials"></div></div>
+    </section>
+    <section id="presets" hidden>
+      <h2>연출 프리셋</h2>
+      <p class="hint" id="preset-note" role="status"></p>
+      <div class="chips" id="preset-chips"></div>
+      <details id="library">
+        <summary>전체 프리셋 찾기</summary>
+        <input type="search" id="find" aria-label="프리셋 검색" placeholder="예: 흐린 날, 목재, 대표컷, daylight">
+        <div class="chips" id="cats" role="group" aria-label="분류"></div>
+        <ul class="library" id="library-list"></ul>
+      </details>
+    </section>
+    <details id="setup" hidden>
+      <summary>SketchUp 연결과 자동 분석</summary>
+      <h3>SketchUp 현재 시점 가져오기</h3>
+      <p class="hint" id="bridge-state" role="status"></p>
+      <ol class="steps" id="bridge-steps">
+        <li><a href="https://github.com/2ez4gcx/sketchup-mcp/releases" target="_blank" rel="noreferrer">sketchup-mcp 배포 페이지</a>에서 <code>su_mcp</code> 확장 파일(.rbz)을 받습니다.</li>
+        <li>SketchUp의 확장 관리자에서 ‘확장 설치’로 그 파일을 고르고 SketchUp을 다시 켭니다.</li>
+        <li>확장 메뉴의 SU MCP Bridge에서 <code>Allow Ruby code</code>를 끕니다. 이 앱은 쓰지 않는 기능입니다.</li>
+        <li>모델을 연 채 이 화면으로 돌아오면 가져오기 버튼이 생깁니다.</li>
+      </ol>
+      <h3>이미지 자동 분석</h3>
+      <p class="hint" id="vision-state" role="status"></p>
+      <label class="stack">내 OpenAI API 키. 비워 두어도 됩니다.<input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="sk-"></label>
+      <label class="stack">분석 모델<input type="text" id="cloud-model" value="gpt-6.1-terra" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">키를 쓰면 올린 이미지와 그 좌우 반전본이 OpenAI로 전송되고, 요금은 그 키의 계정에 청구됩니다. 키는 저장하지 않으며 새로고침하면 지워집니다.</p>
+      <div class="inline"><button type="button" class="choice" id="key-use">이 키로 분석하기</button><button type="button" class="choice" id="key-drop" hidden>키 지우기</button></div>
+    </details>
+  </form>
+
+  <aside class="sheet" id="sheet" aria-label="결과">
+    <section class="result">
+      <h2 class="sr">영문 프롬프트</h2>
+      <div class="switch" id="forms" role="group" aria-label="프롬프트 형식" hidden></div>
+      <div class="detail" id="detail" lang="en" tabindex="0" role="region" aria-label="전문 프롬프트" hidden></div>
+      <p class="line" id="line" lang="en"></p>
+      <p class="line-empty" id="line-empty"></p>
+      <div class="copybar"><button type="button" class="main" id="copy" disabled><span>프롬프트 복사</span></button></div>
+      <p class="hint" id="recommend" hidden></p>
+      <ul class="notices" id="notices"></ul>
+      <button type="button" class="text" id="retry" hidden>다시 분석하기</button>
+    </section>
+
+    <section id="attach-section" hidden>
+      <h2>첨부 순서</h2>
+      <label class="bulk" id="bulk" hidden><span id="bulk-text"></span><select class="role" id="bulk-role"></select></label>
+      <ol class="attachments" id="attachments"></ol>
+    </section>
+
+    <section id="refs-section" hidden><h2>함께 넣으면 좋은 사진</h2><ul class="refs" id="refs"></ul></section>
+
+    <div class="folds" id="folds" hidden>
+    <details id="fix-section" hidden>
+      <summary>결과가 어긋났나요?</summary>
+      <p class="hint">받은 결과에서 어긋난 점을 하나 고르면, 그 부분만 고치는 한 줄을 만듭니다.</p>
+      <div class="problems" id="problems" role="group" aria-label="어긋난 점"></div>
+      <label class="stack" id="fix-region-label" hidden>어느 부분인가요? 비워도 됩니다.<input type="text" id="fix-region" placeholder="예: 오른쪽 진열대"></label>
+      <div id="fix-result" hidden>
+        <p class="line small" id="fix-line" lang="en"></p>
+        <button type="button" class="main" id="copy-fix"><span>수정 프롬프트 복사</span></button>
+        <ol class="mini" id="fix-attachments"></ol>
+        <ul class="tips" id="fix-tips"></ul>
+      </div>
+    </details>
+
+    <details id="more">
+      <summary>세부 옵션</summary>
+      <section class="trays" id="trays" aria-label="바꿀 것과 지킬 것">
+        <div class="tray" id="tray-free"><h2>바꿀 것</h2><ul></ul></div>
+        <div class="tray" id="tray-lock"><h2>지킬 것</h2><ul></ul></div>
+        <p class="tray-note"><span id="tray-text">누르면 반대쪽으로 옮겨 갑니다.</span> <button type="button" class="text" id="reset-locks" hidden>요청대로 되돌리기</button></p>
+      </section>
+      <div class="fields">
+        <label>대상 유형<select id="subject"></select><small id="subject-basis"></small></label>
+        <label>원본 종류<select id="kind"></select><small id="kind-basis"></small></label>
+        <label>편집 범위<select id="scope"></select><small id="scope-basis"></small></label>
+        <label>작업 방식<select id="preset"></select></label>
+        <fieldset class="wide" id="surfaces"><legend>부위별 마감</legend><small>적은 부위만 프롬프트에 들어갑니다.</small><div></div></fieldset>
+        <label>고칠 위치<input type="text" id="region" placeholder="예: 왼쪽 책장"></label>
+        <label class="wide">이미지에서 헷갈릴 만한 부분 설명<textarea id="facts" rows="2" placeholder="예: 왼쪽 책장은 흰색과 남색 칸이 번갈아 있음"></textarea><small>전문 프롬프트에 그대로 들어갑니다.</small></label>
+        <label class="check wide"><input type="checkbox" id="placeholder-colors"><span>원본의 색은 재질이 아니라 모델링용 임시 구분색입니다</span></label>
+      </div>
+    </details>
+
+    <details id="more-info">
+      <summary>모델 정보와 규칙</summary>
+      <div id="model"></div>
+      <h3>적용한 규칙</h3><ul class="rules" id="rules"></ul>
+      <button type="button" class="text" id="save-md">Markdown으로 저장</button>
+    </details>
+    </div>
+  </aside>
+</main>
+
+<div class="sr" id="live" aria-live="polite"></div>
+
+<script src="rules.js"></script>
+<script src="library.js"></script>
+<script src="engine.js"></script>
+<script src="viewer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

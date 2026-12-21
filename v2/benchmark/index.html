@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>실사화 품질 비교</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 48px; align-items: start; }
+  .view { position: relative; overflow: auto; border-radius: 12px; background: var(--wash); }
+  .pair { position: relative; width: 100%; }
+  .pair.big { width: 260%; }
+  .pair img { display: block; width: 100%; }
+  .pair img + img { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--cut, 50%)); }
+  .slide { width: 100%; min-height: 44px; accent-color: var(--ink); }
+  .slide[type=range] { padding: 0; border: 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; margin-top: 8px; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .side label, .file { display: block; font-size: .875rem; font-weight: 600; }
+  .side section + section, .sum { margin-top: 32px; }
+  .side section:first-child { margin-top: 0; padding-top: 0; }
+  .side .main { margin-top: 14px; }
+  .file { margin-top: 18px; }
+  .file input { display: block; margin-top: 6px; max-width: 100%; font-weight: 400; }
+  .ticks label { display: flex; gap: 10px; align-items: center; min-height: 36px; font-weight: 400; }
+  .ticks input { width: 18px; height: 18px; flex: none; accent-color: var(--ink); }
+  .mark { display: grid; grid-template-columns: 1fr 178px; gap: 12px; align-items: center; margin-top: 8px; }
+  .mark select { font-size: .875rem; }
+  .total { margin-top: 16px; font-weight: 700; }
+  .ask { margin-top: 18px; }
+  .list { margin-top: 8px; padding-left: 18px; list-style: disc; font-size: .875rem; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: .875rem; }
+  th, td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  pre { max-height: 320px; overflow: auto; margin: 8px 0 0; padding: 16px; border-radius: 10px; background: var(--wash); font: 400 .8125rem/1.55 var(--en); white-space: pre-wrap; }
+  details summary { min-height: 32px; font-size: .875rem; font-weight: 600; }
+  @media (max-width: 1000px) { .work { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+</style>
+</head>
+<body>
+<header class="top"><h1>실사화 품질 비교</h1><p>ChatGPT에서 만든 결과를 원본과 겹쳐 보고 채점합니다. 이미지는 이 컴퓨터 밖으로 나가지 않습니다.</p></header>
+<main>
+  <div class="work">
+    <div>
+      <div class="view" tabindex="0" aria-label="원본과 결과 비교"><div class="pair"><img class="before" alt="원본 모델링 화면"><img class="after" alt="ChatGPT 결과" hidden></div></div>
+      <label class="sr" for="cut">원본과 결과의 경계</label><input class="slide" id="cut" type="range" min="0" max="100" value="50" disabled>
+      <div class="bar"><button class="text" id="zoom" aria-pressed="false">확대해서 보기</button><span class="hint" id="drift" role="status"></span></div>
+      <h2 class="ask">이 장면에서 하나씩 확인할 것</h2>
+      <ul class="list" id="check"></ul>
+    </div>
+    <div class="side">
+      <section aria-label="시험 고르기">
+        <div class="three">
+          <label>장면<select id="scene"></select></label>
+          <label>프롬프트<select id="kind"><option>A</option><option>B</option><option>C</option><option>D</option></select></label>
+          <label>회차<select id="turn"><option>1</option><option>2</option><option>3</option></select></label>
+        </div>
+        <p class="hint" id="what"></p>
+        <button class="main" id="copy">프롬프트 복사</button>
+        <p class="hint" id="said" role="status"></p>
+        <details><summary>프롬프트 보기</summary><pre id="text" tabindex="0"></pre></details>
+        <label class="file">ChatGPT 결과 이미지<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      </section>
+      <section class="ticks"><h2>하나라도 있으면 실패</h2><div id="fatal"></div></section>
+      <section><h2>점수</h2><div id="marks"></div><p class="total" id="total" role="status"></p></section>
+    </div>
+  </div>
+  <section class="sum"><h2>지금까지의 결과</h2><div class="scroll"><table><thead><tr><th>프롬프트</th><th>채점한 횟수</th><th>실패</th><th>실패 아닌 결과의 평균</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="bar"><button class="text" id="csv">점수표 저장 (CSV)</button></div></section>
+</main>
+<script src="data.js"></script>
+<script src="../edges.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const WHAT = { A: '일반적인 실사화 요청 한 문장', B: '기존 제작기의 9단계 출력', C: 'B와 같은 정보로 문장 구조만 개선', D: 'C에 원본에서 센 개수와 구조를 추가' };
+const FATAL = ['천장 단차 변경', '벽이나 기둥 위치 변경', '창문이나 출입구가 새로 생김', '주요 가구 삭제 또는 추가', '주요 서가 구조 변경', '카메라 위치나 구도 변경'];
+const MARKS = [['구조 보존', 30], ['가구와 객체 보존', 20], ['카메라와 원근', 15], ['재질 사실성', 15], ['빛과 그림자', 10], ['자연스러움', 10]];
+const SAME = ['전혀 다름', '많이 다름', '몇 곳 다름', '거의 같음', '같음']; const REAL = ['3D 그대로', '많이 어색함', '조금 어색함', '대체로 사진 같음', '사진 같음'];
+const KEY = 'photoreal-benchmark'; let store = {}; let image = ''; let job = 0;
+try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* 저장을 막은 브라우저에서는 이번 화면에서만 기억한다 */ }
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const scene = () => BENCH.find((s) => s.id === $('scene').value);
+const key = () => [$('scene').value, $('kind').value, $('turn').value].join('-');
+const points = (r) => (r && MARKS.every((_, i) => r.marks[i] !== undefined) ? MARKS.reduce((s, [, max], i) => s + max * r.marks[i] / 4, 0) : null);
+const graded = (r) => r && (r.fatal.length > 0 || points(r) !== null);
+
+BENCH.forEach((s) => $('scene').append(el('option', { value: s.id, textContent: s.ko })));
+FATAL.forEach((t, i) => $('fatal').append(el('label', {}, el('input', { type: 'checkbox', value: i, onchange: save }), t)));
+MARKS.forEach(([t, max], i) => { const id = `m${i}`;
+  $('marks').append(el('div', { className: 'mark' }, el('label', { htmlFor: id, textContent: `${t} (${max})` }),
+    el('select', { id, onchange: save }, el('option', { value: '', textContent: '고르기' }), ...(i < 3 ? SAME : REAL).map((w, n) => el('option', { value: n, textContent: `${w} ${max * n / 4}` })))));
+});
+
+function save() {
+  const marks = {}; MARKS.forEach((_, i) => { const v = $(`m${i}`).value; if (v !== '') marks[i] = Number(v); });
+  const fatal = [...$('fatal').querySelectorAll(':checked')].map((n) => Number(n.value));
+  if (fatal.length || Object.keys(marks).length) store[key()] = { fatal, marks }; else delete store[key()];
+  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 위와 같다 */ }
+  show();
+}
+function show() {
+  const r = store[key()]; const s = scene(); const p = points(r);
+  $('what').textContent = WHAT[$('kind').value]; $('text').textContent = s.prompts[$('kind').value];
+  $('fatal').querySelectorAll('input').forEach((n) => { n.checked = Boolean(r && r.fatal.includes(Number(n.value))); });
+  MARKS.forEach((_, i) => { $(`m${i}`).value = r && r.marks[i] !== undefined ? r.marks[i] : ''; });
+  $('total').textContent = r && r.fatal.length ? `실패: ${r.fatal.map((i) => FATAL[i]).join(', ')}` : p === null ? '여섯 항목을 모두 고르면 합계가 나옵니다.' : `${p}점`;
+  $('rows').replaceChildren(...Object.keys(WHAT).map((k) => {
+    const all = Object.entries(store).filter(([id, x]) => id.split('-')[1] === k && graded(x)).map(([, x]) => x);
+    const ok = all.filter((x) => !x.fatal.length); const avg = ok.length ? (ok.reduce((t, x) => t + points(x), 0) / ok.length).toFixed(1) : '아직 없음';
+    return el('tr', {}, ...[`${k}. ${WHAT[k]}`, `${all.length}회`, `${all.length - ok.length}회`, avg].map((t) => el('td', { textContent: t })));
+  }));
+}
+// 장면, 프롬프트, 회차를 바꾸면 앞 결과 이미지를 치운다. 다른 시험의 점수로 잘못 적지 않게 하기 위해서다.
+function open() {
+  const s = scene(); document.querySelector('.before').src = s.image; $('check').replaceChildren(...s.check.map((t) => el('li', { textContent: t })));
+  if (image) URL.revokeObjectURL(image); image = ''; job++;
+  const after = document.querySelector('.after'); after.hidden = true; after.removeAttribute('src'); $('file').value = ''; $('cut').disabled = true; $('drift').textContent = ''; $('said').textContent = '';
+  show();
+}
+const load = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+async function pick() {
+  const f = $('file').files[0]; if (!f) return; const me = ++job; const s = scene(); const url = URL.createObjectURL(f);
+  try {
+    const [a, b] = await Promise.all([load(s.small), load(url)]); if (me !== job) return URL.revokeObjectURL(url);
+    if (image) URL.revokeObjectURL(image); image = url;
+    const after = document.querySelector('.after'); after.src = url; after.hidden = false; $('cut').disabled = false;
+    const off = (b.naturalWidth / b.naturalHeight) / (s.w / s.h) - 1;
+    if (Math.abs(off) > 0.02) { $('drift').textContent = `결과의 가로세로 비율이 원본과 ${Math.abs(off * 100).toFixed(0)}% 다릅니다. 화면이 잘렸거나 늘어났는지 확인하세요.`; return; }
+    $('drift').textContent = '구도를 재는 중'; await new Promise((r) => setTimeout(r, 60)); if (me !== job) return;
+    const px = (i) => { const c = el('canvas', { width: a.naturalWidth, height: a.naturalHeight }); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); return x.getImageData(0, 0, c.width, c.height); };
+    const d = EdgeCheck.drift(px(a), px(b));
+    // 기준값은 실제 결과 한 쌍과 일부러 밀거나 바꾼 이미지로 정했다.
+    $('drift').textContent = d.score < 0.25 ? '윤곽선이 거의 겹치지 않습니다. 다른 구도인지 눈으로 확인하세요.'
+      : `참고: 가로 ${d.x.toFixed(1)}%, 세로 ${d.y.toFixed(1)}%, 크기 ${d.scale.toFixed(0)}% 차이로 겹칩니다. 물체 수나 천장 변경은 이 값으로 알 수 없습니다.`;
+  } catch { URL.revokeObjectURL(url); if (me === job) { $('file').value = ''; $('drift').textContent = '이 파일을 열 수 없습니다. PNG, JPG, WEBP 이미지를 골라 주세요.'; } }
+}
+['scene', 'kind', 'turn'].forEach((id) => { $(id).onchange = open; });
+$('file').onchange = pick;
+$('cut').oninput = () => document.querySelector('.pair').style.setProperty('--cut', `${$('cut').value}%`);
+$('zoom').onclick = () => { const on = document.querySelector('.pair').classList.toggle('big'); $('zoom').setAttribute('aria-pressed', on); $('zoom').textContent = on ? '화면에 맞추기' : '확대해서 보기'; };
+$('copy').onclick = async () => {
+  const text = $('text').textContent; let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { ok = false; $('text').closest('details').open = true; getSelection().selectAllChildren($('text')); }
+  $('said').textContent = ok ? '복사했습니다. ChatGPT 새 대화에 원본 이미지와 함께 붙여넣으세요.' : '자동 복사가 막혀 프롬프트를 선택해 두었습니다. 복사 단축키를 누르세요.';
+};
+$('csv').onclick = () => {
+  const rows = [['장면', '프롬프트', '회차', '실패 항목', ...MARKS.map(([t, m]) => `${t}(${m})`), '합계'],
+    ...Object.entries(store).filter(([, r]) => graded(r)).map(([id, r]) => { const [s, k, t] = id.split('-'); const p = points(r); return [BENCH.find((x) => x.id === s)?.ko || s, k, t, r.fatal.map((i) => FATAL[i]).join(' / '), ...MARKS.map(([, m], i) => (r.marks[i] === undefined ? '' : m * r.marks[i] / 4)), r.fatal.length ? '실패' : p]; })];
+  const url = URL.createObjectURL(new Blob([`\ufeff${rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')}`], { type: 'text/csv' }));
+  el('a', { href: url, download: '실사화-점수표.csv' }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+open();
+</script>
+</body>
+</html>
