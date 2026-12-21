@@ -119,3 +119,19 @@ STEP 06 스튜디오(`studio/`)를 그대로 쓰고, 구도 고르기에 필요 
 - 확인(Mac에서 실제 비전 모델): qwen3-vl:8b(thinking 판)는 `think:false`를 무시해 질문 하나에 40~73초, 1500토큰에서 잘려 실패. 그래서 기본을 `qwen3-vl:8b-instruct`로 바꿨다. instruct 판으로 견본 방 124.5초, 도서관 모델 캡처 133.7초(Apple 경로 61.1초), `/fix`(브라우저가 원본·결과 6칸씩 잘라 보냄) 73초. 콘솔 오류 0.
 - 품질 비교(도서관 캡처 1장): Apple은 "외부 공간"과 책장별 책 보존 문장을 썼고, Ollama는 열린 공간을 "a room"이라 하고 책장 문장이 빠졌다. Apple보다 덜 자세하다. 두 장만 본 결과다.
 - 미검증: 실제 Windows 실행 전부(`start.bat`, `setup.ps1` 문법, winget, SmartScreen, 콘솔 한국어 표시, 속도와 메모리).
+
+## 2.3.0 배포 (2026-12-21)
+
+| 무엇 | 주소 |
+| --- | --- |
+| GitHub (비공개, `main`) | https://github.com/yeyiwon/photoreal-prompt-maker |
+| Release v2.3.0 | https://github.com/yeyiwon/photoreal-prompt-maker/releases/tag/v2.3.0 |
+| macOS ZIP | https://github.com/yeyiwon/photoreal-prompt-maker/releases/download/v2.3.0/photoreal-prompt-maker-2.3.0-macos.zip |
+| Windows ZIP | https://github.com/yeyiwon/photoreal-prompt-maker/releases/download/v2.3.0/photoreal-prompt-maker-2.3.0-windows.zip |
+| 웹 (AI 없음) | https://photoreal-prompt-maker.vercel.app |
+
+- 이전 판은 태그 `v2.1.0`(5575473), `v2.2.0`(9b0eece)로 남겼습니다. 2.1 소스는 지우거나 고치지 않았습니다.
+- ZIP은 `python3 -I scripts/release.py`로 만듭니다. 커밋된 파일만 담고, 시험·연구 문서·Mac 앱 빌드·Vercel 설정을 뺍니다. 개인 경로, 키 모양 글, 만든 사람의 메일 주소가 있으면 멈춥니다. 올린 ZIP을 다시 받아 체크섬이 같은 것을 확인했습니다.
+- 3D 모델 정보를 추론에 넣는 연구는 마치지 않아 배포에서 뺐습니다. 로컬 브랜치 `wip/model-facts`에만 있고 올리지 않았습니다.
+- Vercel: 위 방법대로 `.vercelignore`가 고른 38개 파일만 Git 정보 없는 폴더에 담아 미리보기로 올린 뒤 운영으로 바꿨습니다. 실제 주소에서 첫 화면 안내, 3D 견본 방 열기, 캡처 넘기기, 직접 설정 프롬프트, 390px 폭 가로 넘침 없음(0px)을 확인했습니다. 서버·CLI·스크립트 파일은 404입니다. `/ready` 404는 웹판임을 알아내는 정상 동작입니다.
+- Windows ZIP은 실제 Windows에서 실행해 보지 않았습니다. **미검증**입니다.
