@@ -1,5 +1,6 @@
 {
   "name": "photoreal-prompt-maker",
+  "version": "2.3.0",
   "private": true,
   "scripts": {
     "start": "node smart/server.js",

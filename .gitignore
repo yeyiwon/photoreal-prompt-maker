@@ -39,3 +39,7 @@ smart/truth.json
 .vercel
 # 설명서 스크린샷(중립 견본 방으로 찍음)은 올린다
 !docs/guide/*.png
+
+# 실행 중인 서버 번호(cli.js stop용)와 배포 ZIP
+.run/
+release/

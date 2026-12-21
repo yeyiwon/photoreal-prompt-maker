@@ -11,6 +11,9 @@ API 키, 로그인, Claude가 필요 없습니다. 실사화는 사용자가 자
 
 - Windows 10/11: `start.bat`을 두 번 누릅니다. `setup.ps1`이 Node.js, Ollama, AI 모델을 확인하고, 빠진 것은 물어본 뒤 설치합니다.
 - Mac, 리눅스: `./setup.sh`로 준비하고 `./start.sh`로 실행합니다.
+- 명령: `cli.bat`(Windows), `./cli.sh`(Mac, 리눅스) 뒤에 `setup`, `start`, `stop`, `doctor`, `update`, `version`. 내용은 [cli.js](cli.js).
+- Ollama나 AI 모델이 없어도 기본 모드(3D 구도, 캡처, 직접 설정, 복사)로 시작합니다. Node.js 22만 꼭 필요합니다.
+- 배포 ZIP은 `python3 -I scripts/release.py`로 만듭니다. 커밋된 파일만 담고, 시험·연구 문서·Mac 앱 빌드 파일은 뺍니다.
 - 이미지는 Mac에서는 Apple 모델로, Apple 모델이 없으면 Ollama 비전 모델(`qwen3-vl:8b-instruct`, [smart/eye.js](smart/eye.js))로 봅니다. `VISION=ollama`이면 Mac에서도 Ollama로 봅니다. 모델 이름은 `THINK_MODEL`, `VISION_MODEL`로 바꿀 수 있습니다.
 - Windows 실행은 실제 Windows에서 확인하지 않았습니다. Windows와 같은 경로(Ollama 비전)는 Mac에서 실제 모델로 확인했고, 프롬프트 한 번에 약 2분 걸렸으며 Apple 모델보다 덜 자세했습니다.
 

@@ -1,6 +1,6 @@
 ﻿# 실사화 프롬프트 제작기 준비와 실행 (Windows 10/11)
 # start.bat을 두 번 누르면 이 파일이 -Start로 실행된다: 필요한 프로그램과 AI 모델을 확인하고, 빠진 것은 물어본 뒤 설치하고, 서버를 켜서 브라우저를 연다.
-# -Check: 묻지 않고 확인만 한다. 빠진 것이 있으면 1로 끝난다.
+# -Check: 묻지 않고 확인만 한다. Node.js가 없으면 1로 끝난다. AI가 없으면 기본 모드로 알린다.
 # 이 파일은 Windows PowerShell 5.1이 한국어를 읽도록 UTF-8(BOM 포함)으로 저장한다.
 param([switch]$Check, [switch]$Start)
 Set-Location -LiteralPath $PSScriptRoot
@@ -8,10 +8,12 @@ Set-Location -LiteralPath $PSScriptRoot
 $Think = if ($env:THINK_MODEL) { $env:THINK_MODEL } else { 'qwen3:8b' }
 $Eye = if ($env:VISION_MODEL) { $env:VISION_MODEL } else { 'qwen3-vl:8b-instruct' }
 $Ollama = if ($env:OLLAMA_URL) { $env:OLLAMA_URL } else { 'http://127.0.0.1:11434' }
-$script:fail = $false
+$script:fail = $false; $script:noai = $false
 
 function Ok($t) { Write-Host "  [확인] $t" -ForegroundColor Green }
 function Bad($t) { Write-Host "  [필요] $t" -ForegroundColor Yellow; $script:fail = $true }
+# AI가 없어도 기본 기능은 쓴다
+function Opt($t) { Write-Host "  [선택] $t" -ForegroundColor Cyan; $script:noai = $true }
 function Ask($t) { if ($Check) { return $false }; return (Read-Host "  $t (y/N)") -match '^[yY]' }
 function Has($c) { return [bool](Get-Command $c -ErrorAction SilentlyContinue) }
 # 방금 설치한 프로그램을 이 창에서 바로 찾도록 PATH를 다시 읽는다
@@ -35,16 +37,17 @@ if (-not (Has ollama) -and -not (Test-Path $app) -and (Has winget) -and (Ask 'Ol
 $names = Models
 if ($null -eq $names -and (Test-Path $app)) { Start-Process -FilePath $app; foreach ($i in 1..15) { Start-Sleep 1; $names = Models; if ($null -ne $names) { break } } }
 if ($null -ne $names) { Ok 'Ollama가 켜져 있습니다.' }
-elseif ((Has ollama) -or (Test-Path $app)) { Bad 'Ollama가 설치되어 있지만 꺼져 있습니다. 시작 메뉴에서 Ollama를 켠 뒤 다시 실행해 주세요.' }
-else { Bad 'Ollama가 없습니다. https://ollama.com/download 에서 설치하고 한 번 연 뒤 다시 실행해 주세요.' }
+elseif ((Has ollama) -or (Test-Path $app)) { Opt 'Ollama가 설치되어 있지만 꺼져 있습니다. AI 자동 생성을 쓰려면 시작 메뉴에서 Ollama를 켠 뒤 다시 실행해 주세요.' }
+else { Opt 'Ollama가 없습니다. AI 자동 생성을 쓰려면 https://ollama.com/download 에서 설치하고 한 번 연 뒤 다시 실행해 주세요.' }
 
 # 3. AI 모델: 글을 쓰는 모델과, Apple 모델 대신 이미지를 보는 비전 모델
 if ($null -ne $names) {
+  Write-Host '  AI 자동 생성에 쓰는 모델입니다. 받지 않아도 기본 기능은 쓸 수 있습니다.'
   foreach ($m in @{ n = $Think; s = '약 5GB' }, @{ n = $Eye; s = '약 6GB' }) {
     $name = $m.n; $size = $m.s
     if (($names -contains $name) -or ($names -contains "$name`:latest")) { Ok "AI 모델 $name" }
-    elseif (Ask "AI 모델 $name 이 없습니다. 지금 받을까요? ($size, 한 번만)") { ollama pull $name; if ($LASTEXITCODE -eq 0) { Ok "AI 모델 $name" } else { Bad "$name 을 받지 못했습니다. 인터넷 연결을 확인하고 다시 실행해 주세요." } }
-    else { Bad "AI 모델 $name 이 없습니다. 이 창에서 ollama pull $name 을 실행해 주세요($size)." }
+    elseif (Ask "AI 모델 $name 이 없습니다. 지금 받을까요? ($size, 한 번만)") { ollama pull $name; if ($LASTEXITCODE -eq 0) { Ok "AI 모델 $name" } else { Opt "$name 을 받지 못했습니다. 인터넷 연결을 확인하고 다시 실행해 주세요." } }
+    else { Opt "AI 모델 $name 이 없습니다. 나중에 start.bat을 다시 실행하면 받을 수 있습니다($size)." }
   }
 }
 
@@ -53,6 +56,7 @@ Ok 'SketchUp 파일은 브라우저 안에서 읽습니다.'
 
 Write-Host ''
 if ($script:fail) { Done '준비가 끝나지 않았습니다. 위의 [필요] 항목을 해결한 뒤 다시 실행해 주세요.' }
+if ($script:noai) { Write-Host 'AI 없이 기본 모드로 씁니다: 3D 구도 고르기, 캡처, 직접 설정 프롬프트, 복사. AI 자동 생성은 위 [선택] 항목을 마치면 쓸 수 있습니다.' -ForegroundColor Cyan }
 if (-not $Start) { Write-Host '준비가 끝났습니다. start.bat을 두 번 눌러 실행하세요.' -ForegroundColor Green; exit 0 }
 
 Write-Host '브라우저가 열립니다. 이 창을 닫거나 Ctrl+C를 누르면 프로그램이 끝납니다.' -ForegroundColor Green

@@ -66,6 +66,10 @@ server.on('request', async (req, res) => {
 if (require.main === module) {
   blind = process.env.VISION === 'ollama' ? 'ollama' : prepare(path.join(__dirname, 'see.swift'), path.join(BUILD, 'smart-see'));
   ollama = Boolean(blind); console.log(ollama ? `이미지는 Ollama 비전 모델 ${Eye.MODEL}로 봅니다.` : '이미지는 이 Mac의 Apple 모델로 봅니다.');
+  // cli.js stop이 이 프로그램만 끄도록 번호와 포트를 적어 둔다. 끝나면 지운다
+  const RUN = path.join(ROOT, '.run', 'server.json');
+  server.on('listening', () => { try { fs.mkdirSync(path.dirname(RUN), { recursive: true }); fs.writeFileSync(RUN, JSON.stringify({ pid: process.pid, port: server.address().port, started: new Date().toISOString() })); } catch { /* 못 적어도 실행에는 문제없다 */ } });
+  process.on('exit', () => { try { if (JSON.parse(fs.readFileSync(RUN)).pid === process.pid) fs.rmSync(RUN); } catch { /* 이미 없다 */ } });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { console.log('프로그램을 끝냈습니다. 하던 작업은 브라우저에 남아 다음에 이어집니다.'); server.close(); process.exit(0); });
   start(false);
 }
