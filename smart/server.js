@@ -1,7 +1,7 @@
 // 자동 추론 화면: node smart/server.js → http://localhost:4173/smart/
 // 기존 서버(server.js)를 그대로 쓰고 그 앞에 /think, /fix, /korean만 더한다. 이미지는 저장하지 않고, 이 컴퓨터 안의 모델(Apple, Ollama)에만 보낸다.
 const fs = require('node:fs'); const path = require('node:path'); const { spawn } = require('node:child_process'); const { createHash } = require('node:crypto');
-const { server, prepare, start } = require('../server.js'); const Think = require('./think.js');
+const { server, prepare, start } = require('../server.js'); const Think = require('./think.js'); const Studio = require('../studio/server.js');
 const ROOT = path.join(__dirname, '..'); const BUILD = path.join(ROOT, '.build'); const MAX = 60e6;
 const BINS = { look: 'vision', see: 'smart-see' };
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
@@ -43,6 +43,8 @@ server.on('request', async (req, res) => {
   if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) return json(403, { error: 'forbidden' }); // 다른 웹사이트가 이 주소로 요청하지 못하게 한다
   if (url === '/ready' && req.method === 'GET') return json(200, { eye: blind, mind: await Think.ready(), model: Think.MODEL });
   if (url === '/') return res.writeHead(302, { location: '/smart/' }).end();
+  if (url === '/studio') return res.writeHead(302, { location: '/studio/' }).end();
+  if (url.startsWith('/studio/')) return Studio.handle(req, res, url.slice(7), json); // 3D 구도 고르기. 캡처가 같은 주소의 프롬프트 화면으로 넘어온다
   const job = JOBS[url.slice(1)];
   if (job && req.method === 'POST') {
     const parts = []; let size = 0; req.on('data', (d) => { size += d.length; if (size <= MAX) parts.push(d); });

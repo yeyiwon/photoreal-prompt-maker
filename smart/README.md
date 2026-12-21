@@ -6,6 +6,8 @@
 node smart/server.js        # http://localhost:4173/smart/
 ```
 
+SketchUp 모델에서 시작하려면 첫 화면의 ‘3D 모델(.skp)을 열어 구도 고르기’를 누릅니다. 같은 서버가 `/studio/`로 3D 화면을 열고, `.skp`는 Blender의 Python으로 읽으며(80MB 14초), 캡처는 이 화면으로 돌아와 자동 추론에 쓰입니다. Blender가 없으면 웹판처럼 브라우저 안에서 읽습니다(약 30초, 처음에 10MB 내려받음).
+
 ## 필요한 것
 
 | 항목 | 내용 |

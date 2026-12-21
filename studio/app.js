@@ -20,7 +20,7 @@ const cam = () => E.camera;
 /* ── 열기 ── */
 async function open(file) {
   if (busy) return; const kind = file.name.split('.').pop().toLowerCase(); if (!['skp', 'glb'].includes(kind)) { note(`.${kind} 파일은 열 수 없습니다. .skp 또는 .glb로 저장해 주세요.`, true); return; }
-  busy = true; note(kind === 'skp' ? 'SketchUp 모델을 여는 중입니다. 처음 한 번은 읽기 도구(약 10MB)를 내려받습니다.' : '모델을 읽는 중입니다.');
+  busy = true; note(kind === 'skp' ? (LOCAL ? 'SketchUp 모델을 읽는 중입니다. 80MB 모델이 15초쯤 걸립니다.' : 'SketchUp 모델을 여는 중입니다. 처음 한 번은 읽기 도구(약 10MB)를 내려받습니다.') : '모델을 읽는 중입니다.');
   try {
     let raw; if (kind === 'glb') raw = await fromGlb(await file.arrayBuffer()); else raw = await fromSkp(await readSkp(file));
     document.body.classList.remove('empty'); $('start').hidden = true; view.hidden = $('modes').hidden = $('again').hidden = $('render').hidden = false;
@@ -35,7 +35,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const WHY = { 'not-skp': 'SketchUp 파일이 아니거나 앞부분이 손상된 파일입니다.', version: '아직 읽을 수 없는 새 SketchUp 형식입니다. SketchUp에서 2027 이하 버전으로 저장해 주세요.', damaged: '파일이 손상되었거나 읽을 수 없는 내용이 있어 열지 못했습니다.', offline: '처음 .skp를 열 때 읽기 도구를 내려받아야 합니다. 인터넷 연결을 확인해 주세요.', failed: '읽기 도구를 불러오지 못했습니다. 새로 고친 뒤 다시 시도해 주세요.' };
 async function readSkp(file) {
   if (LOCAL) { // 이 컴퓨터의 스튜디오 서버(Blender의 Python)가 있으면 그쪽이 두 배쯤 빠르다. 웹에서는 파일을 서버로 보내지 않는다
-    const r = await fetch('/open', { method: 'POST', body: file }).catch(() => null); if (r?.ok) return r.arrayBuffer(); if (r?.status === 422 || r?.status === 413) throw new Error((await r.json()).problem);
+    const r = await fetch('open', { method: 'POST', body: file }).catch(() => null); if (r?.ok) return r.arrayBuffer(); if (r?.status === 422 || r?.status === 413) throw new Error((await r.json()).problem);
   }
   return new Promise((ok, no) => {
     const w = new Worker('skp-worker.js', { type: 'module' }); const end = (go, v) => { w.terminate(); go(v); }; // 끝나면 워커를 닫아 Python이 쓴 메모리(80MB 모델에 약 1GB)를 돌려준다

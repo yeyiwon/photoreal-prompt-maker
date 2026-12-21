@@ -7,10 +7,11 @@
 3D 모델을 열어 안을 걷고, 구도를 잡고, 빛과 재질을 조절해 렌더 이미지를 저장한다. 프롬프트는 '실사화' 탭의 보조 기능이다.
 
 ```bash
-node studio/server.js
+node smart/server.js     # 프롬프트 제작기와 함께: http://localhost:4173/studio/
+node studio/server.js    # 스튜디오만: http://localhost:4176/ (캡처를 넘길 프롬프트 화면이 없다)
 ```
 
-브라우저에서 http://localhost:4176/ 을 연다. 이 컴퓨터 안에서만 돌고 파일을 밖으로 보내지 않는다.
+브라우저에서 위 주소를 연다. 이 컴퓨터 안에서만 돌고 파일을 밖으로 보내지 않는다.
 
 ![화면](screen.png)
 ![저장된 렌더](render-sample.png)

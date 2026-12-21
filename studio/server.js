@@ -4,8 +4,8 @@ const http = require('node:http'); const fs = require('node:fs'); const os = req
 const { pipeline } = require('node:stream/promises'); const { Transform } = require('node:stream');
 const { findPython } = require('../server.js');
 const PORT = Number(process.env.PORT ?? 4176); const MAX = 600e6; const READ = path.join(__dirname, 'skp.py');
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
-const FILES = new Set(['index.html', 'studio.css', 'app.js', 'model.js', 'engine.js', 'maps.js', 'compare.js', 'handoff.js', 'skp-worker.js']);
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.zip': 'application/zip' };
+const FILES = new Set(['index.html', 'studio.css', 'app.js', 'model.js', 'engine.js', 'maps.js', 'compare.js', 'handoff.js', 'skp-worker.js', 'skp-web.zip']);
 // 프롬프트와 비교 엔진은 기존 파일을 그대로 쓴다
 const LIB = new Set(['rules.js', 'library.js', 'engine.js', 'v2/prompt.js', 'v2/edges.js', 'step02/measure.js', 'simple/compose.js', 'simple/region.js', 'simple/check.js', 'step04/area.js', 'step04/detect.js', 'step05/judge.js']);
 const WHY = { 'not-skp': 'SketchUp 파일이 아니거나 앞부분이 손상된 파일입니다.', version: '아직 읽을 수 없는 새 SketchUp 형식입니다. SketchUp에서 2027 이하 버전으로 저장해 주세요.' };
@@ -30,14 +30,18 @@ const server = http.createServer((req, res) => {
   const json = (code, body) => { if (!res.destroyed) res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body)); };
   const host = req.headers.host || ''; const { port } = server.address(); // 다른 웹사이트가 이 주소로 요청하지 못하게 한다
   if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(host) || (req.headers.origin && req.headers.origin !== `http://${host}`)) { req.resume(); return json(403, { problem: '이 컴퓨터에서 연 화면만 쓸 수 있습니다.' }); }
-  const url = req.url.split('?')[0]; if (url === '/open' && req.method === 'POST') return open(req, res, json);
+  return handle(req, res, req.url.split('?')[0], json);
+});
+// 주소 확인이 끝난 요청을 처리한다. 프롬프트 제작기 서버(smart/server.js)도 /studio/ 아래를 이것으로 연다
+function handle(req, res, url, json) {
+  if (url === '/open' && req.method === 'POST') return open(req, res, json);
   const name = url === '/' ? 'index.html' : url.slice(1); const lib = name.startsWith('lib/') && LIB.has(name.slice(4)); const ok = lib || FILES.has(name) || (/^vendor\/three\/[\w./]+\.js$/.test(name) && !name.includes('..'));
   const file = lib ? path.join(__dirname, '..', name.slice(4)) : path.join(__dirname, name);
   if (req.method !== 'GET' || !ok || !fs.existsSync(file)) { req.resume(); return res.writeHead(404).end(); }
   res.writeHead(200, { 'content-type': `${TYPES[path.extname(file)]}; charset=utf-8`, 'cache-control': 'no-cache' }); return fs.createReadStream(file).pipe(res);
-});
+}
 if (require.main === module) {
   server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `${PORT}번 포트를 이미 쓰고 있습니다.` : e); process.exit(1); });
   server.listen(PORT, '127.0.0.1', () => console.log(`http://localhost:${server.address().port}/ 에서 열렸습니다.`));
 }
-module.exports = { server };
+module.exports = { server, handle };
