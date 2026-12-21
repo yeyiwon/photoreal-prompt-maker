@@ -100,3 +100,22 @@ STEP 06 스튜디오(`studio/`)를 그대로 쓰고, 구도 고르기에 필요 
 ## 남은 결정
 1. API판을 만들지, 만든다면 모델과 키 방식.
 2. 실수로 생긴 빈 Vercel 프로젝트 `web`(파일은 `.gitignore` 하나, 모든 주소 404)을 지울지.
+
+## 스크립트 배포: Windows, Mac, 리눅스 (2026-12-21)
+
+네이티브 앱을 플랫폼마다 만들지 않고, 같은 로컬 웹앱을 실행 스크립트로 켠다. 받는 사람은 GitHub(비공개)에서 zip을 받아 푼다.
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `start.bat` | Windows에서 두 번 눌러 시작. ASCII만 써서 cmd가 깨지지 않게 하고, 한국어 안내는 `setup.ps1`이 한다 |
+| `setup.ps1` | Node.js 22, Ollama, qwen3:8b, qwen3-vl:8b-instruct 확인. 빠진 것은 물어본 뒤 winget/ollama pull. `-Start`면 서버를 켜고 브라우저를 연다. UTF-8 BOM, CRLF(`.gitattributes`로 지킴) |
+| `setup.sh`, `start.sh` | Mac, 리눅스의 같은 일. Mac은 Apple 모델을 먼저 쓰고, 못 쓰면 qwen3-vl:8b-instruct를 요구한다 |
+| `smart/eye.js` | Apple 모델 대신 Ollama 비전 모델에 묻는다. Swift 두 파일과 같은 질문과 답 틀(JSON schema)을 쓰고, 같은 모양으로 낸다. 이미지 자르기와 뒤집기는 브라우저(`smart/app.js`의 `cut`)가 한다 |
+
+- 서버 종료: 창을 닫거나 Ctrl+C. 서버가 SIGINT/SIGTERM/SIGHUP을 받아 닫고 안내한다. 이미 켜져 있으면 새로 켜지 않고 브라우저만 연다.
+- Mac 앱(2.2, `scripts/pack.sh`)과 웹판(Vercel)은 그대로 둔다.
+- 확인(Mac): `setup.sh --check` 정상/모델 없음/Ollama 꺼짐 세 경우, `start.sh` 실행·두 번째 실행·Ctrl+C 종료, Apple 경로로 견본 방 → 프롬프트 67.8초 3,363자.
+- 확인(Mac에서 Windows 경로): `VISION=ollama` + 비전 모델만 가짜로 바꾼 프록시. 브라우저가 1920×1080 전체 2장과 640×540 칸 12장을 보내고, 비전 질문 19번 뒤 진짜 qwen3:8b가 28.2초에 3,274자 프롬프트(shelves, table, overcast 포함)를 씀. 콘솔 오류 0.
+- 확인(Mac에서 실제 비전 모델): qwen3-vl:8b(thinking 판)는 `think:false`를 무시해 질문 하나에 40~73초, 1500토큰에서 잘려 실패. 그래서 기본을 `qwen3-vl:8b-instruct`로 바꿨다. instruct 판으로 견본 방 124.5초, 도서관 모델 캡처 133.7초(Apple 경로 61.1초), `/fix`(브라우저가 원본·결과 6칸씩 잘라 보냄) 73초. 콘솔 오류 0.
+- 품질 비교(도서관 캡처 1장): Apple은 "외부 공간"과 책장별 책 보존 문장을 썼고, Ollama는 열린 공간을 "a room"이라 하고 책장 문장이 빠졌다. Apple보다 덜 자세하다. 두 장만 본 결과다.
+- 미검증: 실제 Windows 실행 전부(`start.bat`, `setup.ps1` 문법, winget, SmartScreen, 콘솔 한국어 표시, 속도와 메모리).

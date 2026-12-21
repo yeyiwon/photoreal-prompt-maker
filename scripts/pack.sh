@@ -10,7 +10,7 @@ rm -rf dist; mkdir -p "$APP/MacOS" "$APP/Resources/app/.build" "$APP/Resources/l
 cp index.html style.css rules.js library.js engine.js viewer.js app.js server.js sketchup.js cloud.js "$APP/Resources/app/"
 mkdir "$APP/Resources/app/"{simple,v2,step02,step04,step05,smart,studio}
 cp simple/{index.html,app.js,compose.js,region.js,check.js} "$APP/Resources/app/simple/"; cp v2/{prompt,edges}.js "$APP/Resources/app/v2/"; cp step02/measure.js "$APP/Resources/app/step02/"
-cp step04/{area,detect}.js "$APP/Resources/app/step04/"; cp step05/judge.js "$APP/Resources/app/step05/"; cp smart/{server,think,ko,app}.js smart/{index.html,smart.css} "$APP/Resources/app/smart/"
+cp step04/{area,detect}.js "$APP/Resources/app/step04/"; cp step05/judge.js "$APP/Resources/app/step05/"; cp smart/{server,think,ko,app,eye}.js smart/{index.html,smart.css} "$APP/Resources/app/smart/"
 rsync -a --exclude __pycache__ skp "$APP/Resources/app/"
 # 3D 모델에서 구도 고르기. 견본 이미지와 시험 파일은 넣지 않는다
 cp studio/{index.html,studio.css,app.js,model.js,engine.js,maps.js,compare.js,handoff.js,skp-worker.js,skp-web.zip,server.js,skp.py} "$APP/Resources/app/studio/"

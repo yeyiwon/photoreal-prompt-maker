@@ -35,20 +35,32 @@
   async function call(url, body, on) {
     const mine = { stop: new AbortController(), step: 'look', start: Date.now() }; job = mine; $('alert').textContent = ''; draw(); const tick = setInterval(() => { const t = $('clock'); if (t) t.textContent = `${Math.round((Date.now() - mine.start) / 1000)}초`; }, 1000);
     try {
-      const r = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: mine.stop.signal }); if (!r.ok) throw new Error((await r.json()).problem || '추론을 시작하지 못했습니다.');
+      const r = await fetch(url, { method: 'POST', body: JSON.stringify(await body), signal: mine.stop.signal }); if (!r.ok) throw new Error((await r.json()).problem || '추론을 시작하지 못했습니다.');
       const read = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = ''; let done = false;
       for (;;) { const { value, done: end } = await read.read(); if (end) break; rest += value; const lines = rest.split('\n'); rest = lines.pop(); for (const l of lines) { const { type, data } = JSON.parse(l); if (type === 'error') throw new Error(data); if (type === 'done') done = true; on(type, data, mine); if (job === mine && type !== 'done') draw(); } }
       if (!done) throw new Error('추론이 중간에 끊겼습니다. 다시 시도해 주세요.');
     } catch (e) { if (!mine.stop.signal.aborted) $('alert').textContent = /[가-힣]/.test(e.message) ? e.message : '프로그램과 연결이 끊겼습니다. 다시 켜 주세요.'; } finally { clearInterval(tick); if (job === mine) { job = null; draw(); } }
   }
+  // Apple 모델이 없는 컴퓨터(Windows 등)는 서버가 이미지를 열지 못해, 브라우저가 칸을 잘라(뒤집은 것까지) 보낸다. smart/eye.js가 받는다
+  const CELLS = [0, 1].flatMap((r) => [0, 1, 2].map((c) => [c / 3, r / 2, 1 / 3, 0.5]));
+  const wide = ([x, y, a, b]) => { const m = 0.03; const l = Math.max(0, x - m); const t = Math.max(0, y - m); return [l, t, Math.min(1, x + a + m) - l, Math.min(1, y + b + m) - t]; }; // smart/server.js의 wide와 같아야 한다
+  async function cut(data, boxes, flip) {
+    const b = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const one = ([x, y, w, h], m) => { const W = Math.max(1, Math.round(w * b.width)); const H = Math.max(1, Math.round(h * b.height)); const g = el('canvas', { width: W, height: H }).getContext('2d'); if (m) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(b, x * b.width, y * b.height, W, H, 0, 0, W, H); return g.canvas.toDataURL('image/jpeg', 0.92).split(',')[1]; };
+    const out = [...boxes.map((x) => one(x, false)), ...(flip ? boxes.map((x) => one(x, true)) : [])]; b.close(); return out;
+  }
   function think(said) {
-    const im = src; got = null; fixed = null;
-    return call('/think', { ...(im.seen ? { seen: im.seen } : { image: im.data }), w: im.w, h: im.h, request, said }, (type, data, mine) => {
+    const im = src; got = null; fixed = null; const body = { ...(im.seen ? { seen: im.seen } : { image: im.data }), w: im.w, h: im.h, request, said };
+    return call('/think', ready?.cut && !im.seen ? cut(im.data, [[0, 0, 1, 1], ...CELLS], true).then((cuts) => ({ ...body, cuts })) : body, (type, data, mine) => {
       if (type === 'seen') im.seen = data; else if (type === 'stage' && data === 'think') mine.step = said ? 'plan' : 'intent'; else if (type === 'intent') mine.step = 'plan'; else if (type === 'plan') mine.step = 'write'; else if (type === 'write') mine.step = 'check'; else if (type === 'done' && im === src) { got = { ...data, request }; lang = 'en'; say('프롬프트를 다 썼습니다.'); }
       if (type === 'seen' || type === 'done') keep();
     });
   }
-  const repair = () => call('/fix', { before: src.data, after: out.data, spots: spots.filter((s) => s.on).map(({ kind, level, box, why }) => ({ kind, level, box, why })), request: remark, base: got?.prompt || '' }, (type, data, mine) => { if (type === 'stage') mine.step = data === 'look' ? 'look' : 'plan'; else if (type === 'done') { fixed = data; which = data.advice; say('수정 글을 다 썼습니다.'); keep(); } });
+  const repair = () => {
+    const body = { before: src.data, after: out.data, spots: spots.filter((s) => s.on).map(({ kind, level, box, why }) => ({ kind, level, box, why })), request: remark, base: got?.prompt || '' };
+    const boxes = body.spots.slice(0, 6).filter((s) => Array.isArray(s.box) && s.box.length === 4 && s.box.every(Number.isFinite)).map((s) => wide(s.box)); // 서버가 고르는 순서와 같게
+    return call('/fix', ready?.cut && boxes.length ? Promise.all([cut(src.data, boxes), cut(out.data, boxes)]).then(([b, a]) => ({ ...body, cuts: { before: b, after: a } })) : body, (type, data, mine) => { if (type === 'stage') mine.step = data === 'look' ? 'look' : 'plan'; else if (type === 'done') { fixed = data; which = data.advice; say('수정 글을 다 썼습니다.'); keep(); } });
+  };
   const translate = () => { const im = src; lang = 'ko'; return got.korean ? draw() : call('/korean', { prompt: got.prompt, plan: { wishes: got.plan.wishes } }, (type, data) => { if (type === 'done' && im === src) { got.korean = data.text; keep(); } }).then(() => { if (!got?.korean) { lang = 'en'; draw(); } }); };
   const pick = (label, now, list) => el('div', { className: 'switch wide', role: 'group', ariaLabel: label }, ...list.map(([id, t, go]) => { const b = button(t, go, ''); b.setAttribute('aria-pressed', String(id === now)); return b; }));
 
@@ -105,7 +117,7 @@
     else kids = [warn, el('label', {}, el('h2', { textContent: '어떤 사진이면 좋을까요?' }), el('textarea', { id: 'request', value: request, maxLength: 2000, placeholder: '예: 해질녘처럼 따뜻하게. 책장은 절대 바꾸지 마.', oninput: (e) => { request = e.target.value; later(); } })), el('p', { className: 'hint', textContent: '평소 말하듯 적으세요. 비워 두면 원본을 그대로 지키며 사진처럼 만듭니다.' }), button('프롬프트 만들기', () => think(), 'go', { id: 'go', disabled: !src || Boolean(off) })].filter(Boolean);
     $('panel').replaceChildren(...kids); if (focus && $(focus)) $(focus).focus({ preventScroll: true });
   }
-  async function check0() { try { ready = await (await fetch('/ready')).json(); } catch { ready = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? { eye: '프로그램과 연결되지 않았습니다.' } : { eye: '웹 버전에는 이미지 분석과 요청 이해가 없습니다. Mac 앱에서 쓸 수 있습니다.', web: true }; } if (ready.web) { mode = 'hand'; $('mode').hidden = true; $('start').querySelector('span').textContent = '빛과 창을 골라 ChatGPT에 붙여 넣을 영어 프롬프트를 만듭니다. 이 웹 버전은 AI 분석 없이 동작하고, 이미지는 브라우저 밖으로 나가지 않습니다.'; } draw(); }
+  async function check0() { try { ready = await (await fetch('/ready')).json(); } catch { ready = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? { eye: '프로그램과 연결되지 않았습니다.' } : { eye: '웹 버전에는 이미지 분석과 요청 이해가 없습니다. 내려받아 실행하는 로컬 버전(Mac, Windows)에서 쓸 수 있습니다.', web: true }; } if (ready.web) { mode = 'hand'; $('mode').hidden = true; $('start').querySelector('span').textContent = '빛과 창을 골라 ChatGPT에 붙여 넣을 영어 프롬프트를 만듭니다. 이 웹 버전은 AI 분석 없이 동작하고, 이미지는 브라우저 밖으로 나가지 않습니다.'; } draw(); }
   $('clear').onclick = () => { job?.stop.abort(); [src, out].forEach((o) => o && URL.revokeObjectURL(o.url)); src = out = job = got = fixed = null; spots = []; request = remark = ''; $('before').removeAttribute('src'); $('alert').textContent = ''; draw(); keep(); };
   $('file').onchange = $('swap').onchange = (e) => { if (e.target.files[0]) take(e.target.files[0]); e.target.value = ''; }; $('mode').onclick = (e) => { if (e.target.dataset.mode) { mode = e.target.dataset.mode; draw(); keep(); } }; $('cut').oninput = (e) => $('board').style.setProperty('--cut', `${e.target.value}%`);
   addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('over'); }); addEventListener('dragleave', () => document.body.classList.remove('over')); addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('over'); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); }); addEventListener('paste', (e) => { const f = [...e.clipboardData.files][0]; if (f) take(f); });

@@ -142,16 +142,24 @@ const server = http.createServer((req, res) => {
   return fs.createReadStream(path.join(ROOT, file)).pipe(res);
 });
 
-function start() {
+// 기본 브라우저로 연다. macOS는 open, Windows는 start, 리눅스는 xdg-open
+function browse(at) { const [cmd, ...args] = process.platform === 'darwin' ? ['open'] : process.platform === 'win32' ? ['cmd', '/c', 'start', ''] : ['xdg-open']; spawn(cmd, [...args, at], { stdio: 'ignore', windowsHide: true }).on('error', () => console.log(`브라우저에서 ${at} 을 열어 주세요.`)).unref(); } // start의 빈 인자는 창 제목 자리다
+// old: 예전 화면만 쓸 때. 새 화면(smart/server.js)은 이미지 분석을 따로 준비하므로 예전 분석기 안내를 찍지 않는다
+function start(old = true) {
   problem = prepare();
   python = findPython();
-  if (!python) console.log('스케치업 파일은 열 수 없습니다. 이미지만 쓸 수 있습니다.');
-  if (problem) console.log(`이미지 분석을 쓸 수 없습니다. ${problem}`);
-  server.on('error', (e) => { if (e.code === 'EADDRINUSE' && process.argv.includes('--app')) return server.listen(0, '127.0.0.1'); console.error(e.code === 'EADDRINUSE' ? `${PORT}번 포트를 이미 쓰고 있습니다. http://localhost:${PORT} 을 열어 보세요.` : e); process.exit(1); });
+  if (!python) console.log('스케치업 파일은 브라우저 안에서 읽습니다. 처음 한 번 인터넷에서 읽기 도구(약 10MB)를 받습니다.');
+  if (problem && old) console.log(`이미지 분석을 쓸 수 없습니다. ${problem}`);
+  server.on('error', async (e) => {
+    if (e.code === 'EADDRINUSE' && process.argv.includes('--app')) return server.listen(0, '127.0.0.1');
+    const at = `http://localhost:${PORT}`; // 이미 켜져 있는 이 프로그램이면 브라우저만 연다
+    if (e.code === 'EADDRINUSE' && process.argv.includes('--open') && await fetch(`${at}/ready`, { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false)) { console.log('이미 켜져 있어 브라우저만 열었습니다.'); browse(`${at}/smart/`); return process.exit(0); }
+    console.error(e.code === 'EADDRINUSE' ? `${PORT}번 포트를 다른 프로그램이 쓰고 있습니다. 그 프로그램을 끄거나 PORT를 바꿔 실행해 주세요.` : e); return process.exit(1);
+  });
   server.listen(PORT, '127.0.0.1', () => {
     const at = `http://localhost:${server.address().port}`; console.log(`${at} 에서 열렸습니다.`);
-    if (process.argv.includes('--open')) spawn('open', [at]);
-    if (process.argv.includes('--easy')) spawn('open', [`${at}/simple/`]);
+    if (process.argv.includes('--open')) browse(old ? at : `${at}/smart/`);
+    if (process.argv.includes('--easy')) browse(`${at}/simple/`);
     if (process.argv.includes('--app')) process.stdin.on('close', () => process.exit()).resume(); // 앱이 꺼지면 함께 끝난다
   });
 }

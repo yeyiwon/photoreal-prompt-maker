@@ -3,9 +3,18 @@
 모델링 화면과 우리말 요구를 읽고, ChatGPT에 붙여 넣을 프롬프트를 씁니다. 이미지를 만들거나 고치지는 않습니다.
 API 키, 로그인, Claude가 필요 없습니다. 실사화는 사용자가 자기 ChatGPT에서 합니다.
 
-첫 화면은 [smart/](smart/README.md)입니다. 이 Mac 안의 AI 두 개(보는 Apple 모델, 추론하는 qwen3:8b)가 이미지를 보고, 요구를 풀고, 프롬프트를 쓰고, 다시 읽습니다. 아래에 적은 분석, `.skp`, SketchUp 연결은 ‘예전 화면’(`index.html`)의 기능이고 그대로 남아 있습니다. `studio/`의 3D 작업은 중단했습니다.
+첫 화면은 [smart/](smart/README.md)입니다. 이 컴퓨터 안의 AI 두 개(보는 모델: Mac은 Apple 모델, 그 밖은 qwen3-vl:8b-instruct / 추론하는 qwen3:8b)가 이미지를 보고, 요구를 풀고, 프롬프트를 쓰고, 다시 읽습니다. 아래에 적은 분석, `.skp`, SketchUp 연결은 ‘예전 화면’(`index.html`)의 기능이고 그대로 남아 있습니다. `.skp`에서 구도를 골라 넘기는 화면은 [studio/](studio/README.md)입니다.
 
-## 배포본 만들기
+## 내려받아 실행하기 (Windows, Mac, 리눅스)
+
+설치와 사용은 [설치와 사용 가이드](docs/설치와%20사용%20가이드.md)를 보세요. 판마다 되는 일과 안 되는 일도 거기에 있습니다.
+
+- Windows 10/11: `start.bat`을 두 번 누릅니다. `setup.ps1`이 Node.js, Ollama, AI 모델을 확인하고, 빠진 것은 물어본 뒤 설치합니다.
+- Mac, 리눅스: `./setup.sh`로 준비하고 `./start.sh`로 실행합니다.
+- 이미지는 Mac에서는 Apple 모델로, Apple 모델이 없으면 Ollama 비전 모델(`qwen3-vl:8b-instruct`, [smart/eye.js](smart/eye.js))로 봅니다. `VISION=ollama`이면 Mac에서도 Ollama로 봅니다. 모델 이름은 `THINK_MODEL`, `VISION_MODEL`로 바꿀 수 있습니다.
+- Windows 실행은 실제 Windows에서 확인하지 않았습니다. Windows와 같은 경로(Ollama 비전)는 Mac에서 실제 모델로 확인했고, 프롬프트 한 번에 약 2분 걸렸으며 Apple 모델보다 덜 자세했습니다.
+
+## 배포본 만들기 (Mac 앱)
 
 `scripts/pack.sh`를 실행하면 `dist/`에 다른 사람에게 줄 폴더와 zip이 생깁니다. Apple 칩 Mac, Xcode, Node가 필요합니다.
 

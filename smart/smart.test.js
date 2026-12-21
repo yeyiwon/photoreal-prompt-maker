@@ -79,3 +79,26 @@ test('2.1: ‘이전 결과처럼’은 원본(Image 1)을 지키라는 말로 �
   const r = await T.make({ look, see, w: 1600, h: 900, request: '이전 결과에서 천장과 가구가 변경됐으니 수정해 줘' });
   assert.equal(r.prompt.match(/Protected by request: ceiling and furniture/g).length, 1); assert.match(r.prompt, /as in Image 1/); assert.doesNotMatch(r.prompt, /previous|Also requested/);
 });
+
+// Apple 모델이 없는 컴퓨터(Windows 등)용 Ollama 비전. 실제 비전 모델의 품질은 이 시험으로 알 수 없다
+test('Ollama 비전: Apple 분석기와 같은 모양으로 내고 기존 판단 코드에 그대로 들어간다', async () => {
+  const Eye = require('./eye.js'); const img = 'x'.repeat(200); const kinds = [];
+  reply = (q, keys) => { const k = keys.includes('items') ? 'pass' : keys.includes('kind') ? 'kind' : keys.includes('texts') ? 'texts' : keys.includes('place') ? 'whole' : keys.includes('water') ? 'view' : 'area'; kinds.push(k);
+    return { pass: pass([['sofa', 'left'], ['table', 'center'], ['lamp', 'right'], ['rug', 'center'], ['shelf', 'left']]), kind: { kind: 'computer 3D model without realistic light', view: 'perspective view inside a room' }, texts: { texts: [{ text: 'LIBRARY', large: true }, { text: ' ', large: false }] }, whole: see.whole, view: { look: 'a ceiling is over the room', view: 'inside a room with the camera standing in it', water: false }, area: see.areas[0] }[k]; };
+  const n = asked.length; const { look: l, see: s } = await Eye.both(Array(14).fill(img));
+  assert.deepEqual(kinds, ['kind', 'pass', 'pass', 'texts', 'whole', 'view', 'view', ...Array(12).fill('area')]);
+  assert.ok(asked.slice(n).every((q) => q.model === Eye.MODEL && q.messages[1].images[0] === img && q.format.type === 'object'));
+  assert.ok(require('../engine.js').readSeen(l)); assert.ok(T.evidence(l, s).length > 3);
+  assert.equal(s.areas.length, 6); assert.equal(s.again.length, 6); assert.equal(s.views.length, 2); assert.deepEqual(l.texts, [{ text: 'LIBRARY', height: 0.05 }]);
+  assert.deepEqual((await Eye.areas([img, img])).areas.length, 2);
+  await assert.rejects(Eye.both(Array(13).fill(img)), /새로 고친/);
+  assert.match(await Eye.ready(), /ollama pull qwen3-vl:8b-instruct/); // 가짜 Ollama에는 qwen3:8b만 있다
+});
+test('서버: Ollama 비전일 때 /ready가 브라우저에 칸 자르기를 알리고, 비전 모델이 없으면 시작하지 않는다', async () => {
+  const get = (url, method = 'GET', body) => new Promise((ok, no) => { const r = http.request({ port: S.server.address().port, host: '127.0.0.1', path: url, method, headers: { host: `localhost:${S.server.address().port}` } }, (res) => { let t = ''; res.on('data', (d) => { t += d; }); res.on('end', () => ok({ code: res.statusCode, body: JSON.parse(t) })); }).on('error', no); r.end(body); });
+  try {
+    S.use(true); const r = await get('/ready'); assert.equal(r.body.cut, true); assert.equal(r.body.vision, 'qwen3-vl:8b-instruct'); assert.match(r.body.eye, /qwen3-vl:8b-instruct/);
+    const t = await get('/think', 'POST', JSON.stringify({ image: 'x'.repeat(200), w: 10, h: 10 })); assert.equal(t.code, 503); assert.match(t.body.problem, /ollama pull/);
+  } finally { S.use(false); }
+  assert.equal((await get('/ready')).body.cut, false);
+});

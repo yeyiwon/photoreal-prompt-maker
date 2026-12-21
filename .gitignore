@@ -37,3 +37,5 @@ step05/*.txt
 step05/truth.time
 smart/truth.json
 .vercel
+# 설명서 스크린샷(중립 견본 방으로 찍음)은 올린다
+!docs/guide/*.png
