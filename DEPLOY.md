@@ -5,7 +5,7 @@
 | | 주소 | 상태 |
 |---|---|---|
 | GitHub 저장소 (비공개) | https://github.com/yeyiwon/photoreal-prompt-maker | `main` 브랜치 |
-| 웹 버전 (AI 없음) | https://photoreal-prompt-maker.vercel.app | Vercel Hobby(무료), 정적 파일 17개 |
+| 웹 버전 (AI 없음) | https://photoreal-prompt-maker.vercel.app | Vercel Hobby(무료), 정적 파일 38개(three.js 11개 포함) |
 | 로컬 AI 버전 2.1 | `dist/실사화 프롬프트 제작기.zip` (sha256 7f4ab65e…) | 그대로 둠, 저장소에 넣지 않음 |
 
 ### 실제 주소에서 확인한 것 (Playwright Chromium, 2026-12-21)
@@ -43,7 +43,7 @@ Vercel이 커밋 작성자 이메일을 Vercel 계정과 연결하지 못해 Git
 | 자연어 요청 이해, 추론, 프롬프트 쓰기 | Ollama + qwen3:8b | **안 됨** |
 | 한국어 풀이 | 서버(`smart/ko.js`)와 Ollama | 안 됨 |
 | 결과 이미지로 고치는 글 | Ollama | 안 됨 |
-| SketchUp 파일 열기, 3D로 구도 고르기 | 브라우저 + Pyodide(브라우저 안의 Python) | **됨** (로컬 시험. 실제 주소는 재배포 후 확인) |
+| SketchUp 파일 열기, 3D로 구도 고르기 | 브라우저 + Pyodide(브라우저 안의 Python) | **됨** (실제 주소에서 확인) |
 
 ## 4. 설치 없이 웹에서 AI 분석·추론을 쓰려면
 
@@ -92,6 +92,7 @@ STEP 06 스튜디오(`studio/`)를 그대로 쓰고, 구도 고르기에 필요 
 - **네이티브와 결과 비교**: 계층·이름·태그·재질·카메라 동일, 텍스처 84개 바이트 동일. 1,330개 메시 중 7개에서 삼각형이 1~6개 더 나옴(전체 550,488 → 550,493). 면을 삼각형으로 나누는 라이브러리가 다르기 때문(Mac은 mapbox_earcut, 웹은 openskp의 순수 Python earcut)이고, 모양이 달라지는 차이는 아닙니다.
 - **캡처 연결**: 캡처한 PNG를 이 브라우저의 IndexedDB에 잠시 넣고 프롬프트 화면이 꺼내자마자 지웁니다(확인: 남은 항목 0).
 - **안 되는 경우**: SketchUp 파일이 아니거나 손상된 파일, SketchUp 2027보다 새 형식은 이유를 화면에 알립니다. 인터넷이 없으면 처음 읽기 도구를 받지 못합니다. 휴대폰처럼 메모리가 적은 기기에서는 큰 모델이 열리지 않을 수 있습니다(시험하지 않음). 그때는 SketchUp에서 원하는 장면을 이미지로 내보내 A 방식(이미지 올리기)을 씁니다.
+- **실제 주소에서 확인 (2026-12-21, Playwright Chromium, 데스크톱)**: 3D 링크 → 80MB `.skp` 29.9초에 열림 → 걷기·앞으로 이동·시야각 55°·눈높이 1.5m → 캡처 1920×1080이 프롬프트 화면에 자동으로 열림 → 흐린 날·창 정면 반영(overcast) → 한 줄 고쳐 복사, 클립보드 3,152자에 고친 줄 포함 → 넘긴 사본 남은 것 0개. GET 아닌 요청 0건, 콘솔 오류는 `/ready` 404뿐. `studio/server.js`, `studio/skp.py`는 404.
 - **코드를 고친 뒤**: `skp.py`나 `skp/`를 고치면 `zsh scripts/skp-web.sh`로 묶음을 다시 만듭니다. 묶음이 소스와 다르면 `studio/studio.test.js`가 실패합니다.
 
 ## 남은 결정
