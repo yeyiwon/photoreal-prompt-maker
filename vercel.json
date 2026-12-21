@@ -4,5 +4,6 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": ".",
-  "redirects": [{ "source": "/", "destination": "/smart/", "permanent": false }]
+  "redirects": [{ "source": "/", "destination": "/smart/", "permanent": false }],
+  "rewrites": [{ "source": "/studio/lib/:path*", "destination": "/:path*" }]
 }

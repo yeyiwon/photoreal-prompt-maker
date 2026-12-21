@@ -20,9 +20,9 @@ const cam = () => E.camera;
 /* ── 열기 ── */
 async function open(file) {
   if (busy) return; const kind = file.name.split('.').pop().toLowerCase(); if (!['skp', 'glb'].includes(kind)) { note(`.${kind} 파일은 열 수 없습니다. .skp 또는 .glb로 저장해 주세요.`, true); return; }
-  busy = true; note(kind === 'skp' ? 'SketchUp 모델을 읽는 중입니다. 80MB 모델이 15초쯤 걸립니다.' : '모델을 읽는 중입니다.');
+  busy = true; note(kind === 'skp' ? 'SketchUp 모델을 여는 중입니다. 처음 한 번은 읽기 도구(약 10MB)를 내려받습니다.' : '모델을 읽는 중입니다.');
   try {
-    let raw; if (kind === 'glb') raw = await fromGlb(await file.arrayBuffer()); else { const r = await fetch('/open', { method: 'POST', body: file }); if (!r.ok) throw new Error((await r.json()).problem); raw = await fromSkp(await r.arrayBuffer()); }
+    let raw; if (kind === 'glb') raw = await fromGlb(await file.arrayBuffer()); else raw = await fromSkp(await readSkp(file));
     document.body.classList.remove('empty'); $('start').hidden = true; view.hidden = $('modes').hidden = $('again').hidden = $('render').hidden = false;
     if (!E) { E = engine(view); orbit = new OrbitControls(cam(), view); orbit.zoomToCursor = true; orbit.addEventListener('change', () => { if (mode === 'orbit') moved(); }); }
     renders.forEach((r) => URL.revokeObjectURL(r.url)); renders = []; fileName = file.name.replace(/\.\w+$/, ''); key = `studio:${file.name}:${file.size}`; $('name').textContent = file.name; current = -1;
@@ -30,6 +30,18 @@ async function open(file) {
     if (saved.look) Object.assign(E.look, saved.look); if (saved.shots) shots = saved.shots; if (saved.ratio) ratio = saved.ratio; const m = build(raw); m.materials.forEach((x) => { x.userData.first = { color: `#${x.color.getHexString()}`, roughness: x.roughness, metalness: x.metalness, opacity: x.opacity, glow: 0 }; }); mats = saved.mats || {}; (saved.off || []).forEach((i) => m.off.add(i)); m.layers.forEach((l) => { l.first = l.hidden; l.hidden = saved.layers?.[l.name] ?? l.hidden; }); m.refresh(); E.set(m); Object.keys(mats).forEach((i) => dye(i)); plant(); fit(); setMode('orbit'); const first = m.cameras[0]; if (first) place({ ...first }); else overview(); draw(); window.studio = { E };
     note([`${m.info.format}, 물체 ${m.stats.objects.toLocaleString()}개, 삼각형 ${Math.round(m.stats.triangles).toLocaleString()}개`, ...m.info.warnings].join('. '));
   } catch (e) { console.error(e); note(e.message || '파일을 열지 못했습니다.', true); } finally { busy = false; }
+}
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const WHY = { 'not-skp': 'SketchUp 파일이 아니거나 앞부분이 손상된 파일입니다.', version: '아직 읽을 수 없는 새 SketchUp 형식입니다. SketchUp에서 2027 이하 버전으로 저장해 주세요.', damaged: '파일이 손상되었거나 읽을 수 없는 내용이 있어 열지 못했습니다.', offline: '처음 .skp를 열 때 읽기 도구를 내려받아야 합니다. 인터넷 연결을 확인해 주세요.', failed: '읽기 도구를 불러오지 못했습니다. 새로 고친 뒤 다시 시도해 주세요.' };
+async function readSkp(file) {
+  if (LOCAL) { // 이 컴퓨터의 스튜디오 서버(Blender의 Python)가 있으면 그쪽이 두 배쯤 빠르다. 웹에서는 파일을 서버로 보내지 않는다
+    const r = await fetch('/open', { method: 'POST', body: file }).catch(() => null); if (r?.ok) return r.arrayBuffer(); if (r?.status === 422 || r?.status === 413) throw new Error((await r.json()).problem);
+  }
+  return new Promise((ok, no) => {
+    const w = new Worker('skp-worker.js', { type: 'module' }); const end = (go, v) => { w.terminate(); go(v); }; // 끝나면 워커를 닫아 Python이 쓴 메모리(80MB 모델에 약 1GB)를 돌려준다
+    w.onmessage = ({ data }) => { if (data.step === 'read') note('모델을 읽는 중입니다. 80MB 모델이 30초쯤 걸립니다.'); else if (data.done) end(ok, data.done); else if (data.code) end(no, new Error(WHY[data.code] || WHY.damaged)); };
+    w.onerror = () => end(no, new Error(WHY.failed)); w.postMessage(file);
+  });
 }
 const save = () => { try { localStorage.setItem(key, JSON.stringify({ look: E.look, shots, ratio, mats, off: [...E.model.off], layers: Object.fromEntries(E.model.layers.filter((l) => l.hidden !== l.first).map((l) => [l.name, l.hidden])) })); } catch { note('이 브라우저에 저장하지 못했습니다. 저장 공간을 확인해 주세요.', true); } };
 
@@ -48,7 +60,7 @@ view.addEventListener('pointermove', (e) => {
   if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (mode !== 'walk') return;
   const r = new THREE.Euler().setFromQuaternion(cam().quaternion, 'YXZ'); const k = THREE.MathUtils.degToRad(cam().fov) / view.clientHeight; r.y += dx * k; r.x = Math.max(-1.5, Math.min(1.5, r.x + dy * k)); r.z = 0; cam().quaternion.setFromEuler(r); moved();
 });
-view.addEventListener('pointerup', (e) => { const click = drag && drag.far < 4 && e.button === 0; drag = null; if (!click) return; const hit = spot(e); if (!placing) { choose(hit ? hit.id : -1); return; } placing = false; view.classList.remove('placing'); if (!hit) { note('물체가 있는 곳을 눌러 주세요.', true); draw(); return; } E.look.lamps.push({ at: hit.point.addScaledVector(hit.normal, 0.15).toArray(), power: 5, k: 3500, down: hit.normal.y < -0.5 }); E.light(); save(); draw(); });
+view.addEventListener('pointerup', (e) => { const click = drag && drag.far < 4 && e.button === 0; drag = null; if (!click) return; const hit = spot(e); if (!placing) return; /* 물체를 골라 고치는 기능은 쓰지 않는다. 구도만 고른다 */ placing = false; view.classList.remove('placing'); if (!hit) { note('물체가 있는 곳을 눌러 주세요.', true); draw(); return; } E.look.lamps.push({ at: hit.point.addScaledVector(hit.normal, 0.15).toArray(), power: 5, k: 3500, down: hit.normal.y < -0.5 }); E.light(); save(); draw(); });
 view.addEventListener('pointercancel', () => { drag = null; });
 const spot = (e) => { const b = view.getBoundingClientRect(); return E.pick((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); };
 view.addEventListener('dblclick', (e) => { const hit = spot(e); if (!hit) return; if (mode === 'walk') stand(hit.point); else { orbit.target.copy(hit.point); orbit.update(); moved(); } });
@@ -73,6 +85,10 @@ async function render() {
     const blob = await E.still(width, h, (p) => { $('render').textContent = `렌더 중 ${Math.round(p * 100)}%`; }); const url = URL.createObjectURL(blob); const name = `${fileName} ${String(renders.length + 1).padStart(2, '0')}.png`; const iw = 480; const ih = Math.round(iw * h / width); const near = E.maps(cam(), iw, ih).ids; renders.push({ url, name, w: width, h, cam: cam().clone(), ids: { w: iw, h: ih, data: Int32Array.from({ length: iw * ih }, (_, i) => near[i * 4]) } }); base = renders.length - 1; result = null; el('a', { href: url, download: name }).click(); note(`${width}×${h} 이미지를 저장했습니다. ${((performance.now() - t) / 1000).toFixed(1)}초 걸렸습니다.`); drawBottom();
   } catch (e) { console.error(e); note(e.message, true); } finally { busy = false; $('render').disabled = false; $('render').textContent = '렌더 저장'; fit(); if (tab === 'ai') drawRight(); }
 }
+async function handoff() { // 지금 구도를 원본 재질과 텍스처 그대로 캡처해 프롬프트 화면으로 넘긴다
+  if (busy) return; busy = true; const b = $('render'); b.disabled = true; const h = Math.round(width / (ratio || cam().aspect));
+  try { const blob = await E.still(width, h, (p) => { b.textContent = `캡처 중 ${Math.round(p * 100)}%`; }); await Handoff.put(new File([blob], `${fileName} 구도.png`, { type: 'image/png' })); location.href = '../smart/?from=3d'; } catch (e) { console.error(e); note('캡처를 넘기지 못했습니다. 다시 시도해 주세요.', true); } finally { busy = false; b.disabled = false; b.textContent = '이 구도로 프롬프트 만들기'; fit(); }
+}
 function drawBottom() {
   const cams = E.model.cameras.map((c) => button('', () => { place(c); drawBottom(); }, 'add', { textContent: c.name }));
   const list = shots.map((s, i) => el('div', { className: 'shot' }, press(el('button', { type: 'button', onclick: () => goShot(i) }, el('img', { src: s.thumb, alt: '' }), el('span', { textContent: s.name })), current === i), button('×', () => { shots.splice(i, 1); current = -1; save(); drawBottom(); }, 'x', { ariaLabel: `${s.name} 지우기` })));
@@ -85,7 +101,7 @@ function slide(text, value, [min, max, step], unit, go, id) { const out = el('ou
 const pickOne = (text, value, options, go) => { const s = el('select', { onchange: (e) => { go(e.target.value); save(); } }, ...options.map(([v, t]) => el('option', { value: v, textContent: t, selected: String(v) === String(value) }))); return el('label', { className: 'field' }, text, s); };
 const mm = (fov) => Math.round(12 / Math.tan(THREE.MathUtils.degToRad(fov / 2))); const lens = (v) => `${Math.round(v)}°, ${mm(v)}mm`;
 let sync = () => {}; function syncCamera() { sync(); if (current === -1) document.querySelectorAll('#bottom .shot [aria-pressed="true"]').forEach((b) => press(b, false)); }
-const TABS = { thing: '물체', camera: '카메라', light: '빛', ai: '실사화' };
+const TABS = { camera: '카메라' }; // 3D 편집기가 아니라 구도를 고르는 화면이다. 물체, 빛, 재질 편집은 보이지 않는다
 const section = (title, ...kids) => el('section', {}, el('h2', { textContent: title }), ...kids); const hint = (text, className = 'hint') => el('p', { textContent: text, className });
 function drawRight() {
   $('tabs').replaceChildren(...Object.entries(TABS).map(([k, t]) => press(button(t, () => { tab = k; draw(); $(`tab-${k}`).focus(); }, '', { id: `tab-${k}` }), tab === k))); sync = () => {};
@@ -177,5 +193,5 @@ function draw() { drawRight(); drawBottom(); drawTree(); }
 
 $('find').oninput = drawTree;
 $('file').onchange = (e) => { if (e.target.files[0]) open(e.target.files[0]); e.target.value = ''; };
-$('mode-orbit').onclick = () => setMode('orbit'); $('mode-walk').onclick = () => { setMode('walk'); view.focus({ preventScroll: true }); }; $('render').onclick = render;
+$('mode-orbit').onclick = () => setMode('orbit'); $('mode-walk').onclick = () => { setMode('walk'); view.focus({ preventScroll: true }); }; $('render').onclick = handoff;
 addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (tab === 'ai' && renders[base] && f.type.startsWith('image/')) check(f); else open(f); });

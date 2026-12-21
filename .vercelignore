@@ -29,3 +29,16 @@
 !/step05
 /step05/*
 !/step05/judge.js
+!/studio
+/studio/*
+!/studio/index.html
+!/studio/studio.css
+!/studio/app.js
+!/studio/model.js
+!/studio/engine.js
+!/studio/maps.js
+!/studio/compare.js
+!/studio/handoff.js
+!/studio/skp-worker.js
+!/studio/skp-web.zip
+!/studio/vendor

@@ -17,6 +17,7 @@
 <main class="desk">
   <section class="left" aria-label="이미지">
     <label class="start" id="start"><input class="sr" type="file" id="file" accept="image/png,image/jpeg,image/webp"><b>모델링 화면을 올려 주세요</b><span>AI가 이미지를 보고, 이 장면에 맞는 영어 프롬프트를 씁니다.</span><span class="fake">이미지 고르기</span></label>
+    <p class="from3d" id="from3d" hidden>SketchUp 파일이 있다면 <a href="../studio/">3D 모델(.skp)을 열어 구도 고르기</a></p>
     <div id="work" hidden>
       <div class="board" id="board"><img id="before" alt="올린 모델링 화면"><img id="after" alt="실사화 결과" hidden><div id="boxes"></div></div>
       <div class="under"><label class="slide" id="slide" hidden><span class="sr">원본과 결과 비교</span><input type="range" id="cut" min="0" max="100" value="50"></label><label class="text add"><input class="sr" type="file" id="swap" accept="image/png,image/jpeg,image/webp">다른 이미지</label><button type="button" class="text" id="clear">지우기</button></div>
@@ -30,6 +31,6 @@
 <p class="sr" id="live" aria-live="polite"></p>
 <script src="../rules.js"></script><script src="../library.js"></script><script src="../engine.js"></script><script src="../v2/prompt.js"></script><script src="../v2/edges.js"></script><script src="../step02/measure.js"></script>
 <script src="../simple/compose.js"></script><script src="../simple/region.js"></script><script src="../simple/check.js"></script><script src="../step04/area.js"></script><script src="../step04/detect.js"></script><script src="../step05/judge.js"></script>
-<script src="app.js"></script>
+<script src="../studio/handoff.js"></script><script src="app.js"></script>
 </body>
 </html>

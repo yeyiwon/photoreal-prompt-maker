@@ -55,3 +55,8 @@ test('거울로 뒤집은 물체도 제자리에 있고 앞면이 앞을 본다'
   const m = build({ nodes: { name: ['a', 'b'], parent: [-1, 0], layer: [0, 0], mesh: [-1, 0], hidden: [0, 0] }, world: new Float32Array([...new THREE.Matrix4().elements, ...new THREE.Matrix4().makeScale(-1, 1, 1).elements]), layers: [{ name: '전체', hidden: false }], meshes: [[{ geometry, material: 0 }]], materials: [new THREE.MeshStandardMaterial()], cameras: [], info: {} });
   const [d] = m.draws; const at = new THREE.Matrix4(); d.getMatrixAt(0, at); m.group.updateMatrixWorld(); const p = new THREE.Vector3(2, 0, 0).applyMatrix4(at).applyMatrix4(d.matrixWorld); assert.ok(p.distanceTo(new THREE.Vector3(-2, 0, 0)) < 1e-6); assert.ok(d.matrixWorld.determinant() < 0); // three.js는 이 부호로 앞뒤를 정한다
 });
+test('웹용 읽기 코드 묶음이 지금 소스와 같다 (다르면 scripts/skp-web.sh로 다시 만든다)', () => {
+  const zip = path.join(__dirname, 'skp-web.zip'); const list = spawnSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).stdout.split('\n').filter((f) => f && !f.endsWith('/'));
+  assert.ok(list.includes('studio/skp.py') && list.includes('skp/read.py')); assert.ok(!list.some((f) => /\.(so|dylib|pyc)$/.test(f)), 'Mac용 컴파일 파일이 들어가면 Pyodide에서 실패한다');
+  for (const f of list) assert.ok(spawnSync('unzip', ['-p', zip, f]).stdout.equals(fs.readFileSync(path.join(ROOT, f))), `${f}가 묶음과 다름`);
+});

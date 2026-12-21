@@ -5,25 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <link rel="icon" href="data:,">
-<title>건축 시각화 스튜디오</title>
+<title>3D 모델에서 구도 고르기 · 실사화 프롬프트 제작기</title>
 <link rel="stylesheet" href="studio.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body class="empty">
 <header id="top">
-  <h1 id="name">건축 시각화 스튜디오</h1>
+  <h1 id="name">3D 모델에서 구도 고르기</h1><a class="plain" href="../smart/">이미지로 하기</a>
   <div class="switch" id="modes" role="group" aria-label="움직이는 방법" hidden><button type="button" id="mode-orbit">돌려 보기</button><button type="button" id="mode-walk">걷기</button></div>
   <label class="plain" id="again" hidden>다른 모델<input class="sr" type="file" id="file" accept=".skp,.glb"></label>
-  <button type="button" class="main" id="render" hidden>렌더 저장</button>
+  <button type="button" class="main" id="render" hidden>이 구도로 프롬프트 만들기</button>
 </header>
-<aside id="left" aria-label="모델"><label class="field"><span class="sr">물체 이름 찾기</span><input type="search" id="find" placeholder="물체 이름 찾기"></label><section id="layers"></section><section><h2>물체</h2><ul id="tree"></ul></section></aside>
+<aside id="left" aria-label="모델" hidden><label class="field"><span class="sr">물체 이름 찾기</span><input type="search" id="find" placeholder="물체 이름 찾기"></label><section id="layers"></section><section><h2>물체</h2><ul id="tree"></ul></section></aside>
 <main id="stage">
-  <label id="start" for="file"><b>3D 모델을 열어 주세요</b><span>SketchUp(.skp) 또는 glTF(.glb)</span><span class="main fake">파일 고르기</span><small>파일은 이 컴퓨터 밖으로 나가지 않습니다.</small></label>
+  <label id="start" for="file"><b>3D 모델을 열어 주세요</b><span>SketchUp(.skp) 또는 glTF(.glb)</span><span class="main fake">파일 고르기</span><small>돌려 보거나 걸어 다니며 구도를 정하면, 그 장면을 캡처해 프롬프트 화면으로 넘깁니다. 파일은 이 브라우저 밖으로 나가지 않습니다. 처음 .skp를 열 때 읽기 도구(약 10MB)를 내려받습니다.</small></label>
   <canvas id="view" tabindex="0" aria-label="3D 화면" hidden></canvas>
   <div id="compare" hidden></div>
   <p id="note" role="status"></p>
 </main>
-<aside id="right" aria-label="설정"><div class="switch" id="tabs" role="group" aria-label="설정 종류"></div><div id="panel"></div></aside>
+<aside id="right" aria-label="설정"><div class="switch" id="tabs" role="group" aria-label="설정 종류" hidden></div><div id="panel"></div></aside>
 <footer id="bottom" aria-label="저장한 구도와 렌더"></footer>
 <script src="lib/rules.js"></script>
 <script src="lib/library.js"></script>
@@ -37,6 +37,7 @@
 <script src="lib/step04/area.js"></script>
 <script src="lib/step04/detect.js"></script>
 <script src="lib/step05/judge.js"></script>
+<script src="handoff.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
