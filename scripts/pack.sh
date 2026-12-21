@@ -8,11 +8,14 @@ rm -rf dist; mkdir -p "$APP/MacOS" "$APP/Resources/app/.build" "$APP/Resources/l
 
 # 앱에 넣을 것만 하나씩 적는다. 시험 자료, 견본, 사용자의 모델이 섞이지 않게 한다.
 cp index.html style.css rules.js library.js engine.js viewer.js app.js server.js sketchup.js cloud.js "$APP/Resources/app/"
-mkdir "$APP/Resources/app/"{simple,v2,step02,step04,step05,smart}
+mkdir "$APP/Resources/app/"{simple,v2,step02,step04,step05,smart,studio}
 cp simple/{index.html,app.js,compose.js,region.js,check.js} "$APP/Resources/app/simple/"; cp v2/{prompt,edges}.js "$APP/Resources/app/v2/"; cp step02/measure.js "$APP/Resources/app/step02/"
 cp step04/{area,detect}.js "$APP/Resources/app/step04/"; cp step05/judge.js "$APP/Resources/app/step05/"; cp smart/{server,think,ko,app}.js smart/{index.html,smart.css} "$APP/Resources/app/smart/"
 rsync -a --exclude __pycache__ skp "$APP/Resources/app/"
-cp skp/vendor/licenses/* "$APP/Resources/licenses/"; cp "${NODE:h:h}/LICENSE" "$APP/Resources/licenses/node.txt"
+# 3D 모델에서 구도 고르기. 견본 이미지와 시험 파일은 넣지 않는다
+cp studio/{index.html,studio.css,app.js,model.js,engine.js,maps.js,compare.js,handoff.js,skp-worker.js,skp-web.zip,server.js,skp.py} "$APP/Resources/app/studio/"
+rsync -a studio/vendor "$APP/Resources/app/studio/"
+cp skp/vendor/licenses/* "$APP/Resources/licenses/"; cp "${NODE:h:h}/LICENSE" "$APP/Resources/licenses/node.txt"; cp studio/vendor/three/LICENSE "$APP/Resources/licenses/three.txt"
 cp "$NODE" "$APP/MacOS/node"
 xcrun swiftc -O -parse-as-library vision/main.swift -o "$APP/Resources/app/.build/vision"
 xcrun swiftc -O -parse-as-library smart/see.swift -o "$APP/Resources/app/.build/smart-see"
@@ -35,8 +38,8 @@ cat > "$APP/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>launcher</string>
 <key>CFBundleIconFile</key><string>icon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>2.2</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>CFBundleDevelopmentRegion</key><string>ko</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
