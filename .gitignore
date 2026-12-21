@@ -36,3 +36,4 @@ step05/*.json
 step05/*.txt
 step05/truth.time
 smart/truth.json
+.vercel
