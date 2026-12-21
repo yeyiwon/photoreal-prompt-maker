@@ -7,6 +7,7 @@ node_modules/
 .vercel/
 .DS_Store
 .env*
+!.env.example
 .claude/
 *.log
 # 개인 모델링 파일과 테스트 이미지

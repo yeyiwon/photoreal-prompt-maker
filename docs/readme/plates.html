@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>README plates</title>
+<style>
+  :root { --ink: #000; --mid: #5c5c5c; --rule: #000; --light: #d6d6d6; --paper: #fff;
+          --serif: "AppleMyungjo", serif; --sans: "Apple SD Gothic Neo", sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #888; font-family: var(--sans); color: var(--ink); word-break: keep-all; }
+  .sheet { width: 1760px; background: var(--paper); padding: 40px; margin: 0 0 40px; }
+  .frame { border: 3px solid var(--ink); display: grid; }
+  /* 표제란: 도면 아래 칸. 진짜 정보만 적는다 */
+  .block { display: grid; border-top: 3px solid var(--ink); }
+  .block > div { padding: 18px 24px 20px; border-left: 1px solid var(--ink); }
+  .block > div:first-child { border-left: 0; }
+  .block dt { font-size: 17px; color: var(--mid); letter-spacing: 0.02em; }
+  .block dd { font-size: 24px; margin-top: 6px; line-height: 1.35; }
+  .block .no { font-family: var(--serif); font-size: 44px; line-height: 1; margin-top: 4px; }
+
+  /* A-01 표지 */
+  #a01 .field { display: grid; grid-template-columns: 600px 1fr; height: 760px; }
+  #a01 .text { padding: 64px 56px 48px; display: flex; flex-direction: column; border-right: 1px solid var(--ink); }
+  #a01 h1 { font-family: var(--serif); font-weight: 400; font-size: 92px; line-height: 1.12; letter-spacing: -0.02em; }
+  #a01 .lede { font-size: 27px; line-height: 1.6; margin-top: 44px; max-width: 30em; }
+  #a01 .facts { margin-top: auto; font-size: 22px; line-height: 1.75; color: var(--mid); }
+  #a01 .pic { position: relative; overflow: hidden; }
+  #a01 .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; filter: grayscale(1) contrast(1.06) brightness(1.02); display: block; }
+  #a01 .block { grid-template-columns: 1.3fr 1.2fr 1.5fr 1.3fr 0.6fr; }
+
+  /* A-02 사용 흐름 */
+  #a02 .head { display: flex; align-items: baseline; gap: 32px; padding: 44px 48px 8px; }
+  #a02 h2, #a03 h2 { font-family: var(--serif); font-weight: 400; font-size: 60px; letter-spacing: -0.01em; }
+  #a02 .head p, #a03 .head p { font-size: 23px; color: var(--mid); }
+  #a02 .steps { display: grid; grid-template-columns: repeat(5, 1fr); padding: 36px 48px 52px; column-gap: 0; }
+  #a02 .step { padding: 0 22px; border-left: 1px solid var(--light); }
+  #a02 .step:first-child { border-left: 0; padding-left: 0; }
+  #a02 .step:last-child { padding-right: 0; }
+  #a02 .n { font-family: var(--serif); font-size: 64px; line-height: 1; }
+  #a02 h3 { font-size: 30px; font-weight: 700; margin-top: 18px; }
+  #a02 .thumb { margin-top: 22px; height: 210px; border: 1px solid var(--ink); overflow: hidden; background: #f3f3f3; }
+  #a02 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #a02 .thumb.crop { position: relative; }
+  #a02 .thumb.crop img { position: absolute; width: auto; height: auto; max-width: none; object-fit: unset; }
+  #a02 .thumb.out { border: 2px dashed var(--ink); background: var(--paper); display: grid; place-items: center; text-align: center; font-size: 22px; line-height: 1.6; color: var(--mid); }
+  #a02 .step p { font-size: 21px; line-height: 1.6; margin-top: 18px; }
+  #a02 .step .who { font-size: 18px; color: var(--mid); margin-top: 10px; line-height: 1.5; }
+  #a02 .block { grid-template-columns: 3fr 1.2fr 0.6fr; }
+
+  /* A-03 시스템 구성: 단면도처럼 층으로 */
+  #a03 .head { display: flex; align-items: baseline; gap: 32px; padding: 44px 48px 0; }
+  #a03 svg { display: block; }
+  #a03 svg text { font-family: var(--sans); }
+  #a03 .block { grid-template-columns: 3fr 1.2fr 0.6fr; }
+</style>
+<body>
+
+<section class="sheet" id="a01"><div class="frame">
+  <div class="field">
+    <div class="text">
+      <h1>실사화<br>프롬프트<br>제작기</h1>
+      <p class="lede">SketchUp 모델에서 구도를 고르고 우리말로 바라는 점을 적으면, ChatGPT에 붙여 넣을 실사화 프롬프트를 이 컴퓨터 안에서 씁니다.</p>
+      <p class="facts">API 키와 가입이 필요 없습니다.<br>이미지는 컴퓨터 밖으로 나가지 않습니다.<br>이미지는 만들지 않고, 프롬프트만 씁니다.</p>
+    </div>
+    <div class="pic"><img src="capture.png" alt=""></div>
+  </div>
+  <dl class="block">
+    <div><dt>모델</dt><dd>견본 열람실 (데모)</dd></div>
+    <div><dt>크기</dt><dd>12 × 8 m, 천장 4.2 m</dd></div>
+    <div><dt>카메라</dt><dd>시야각 50° (26 mm), 눈높이 1.6 m</dd></div>
+    <div><dt>판</dt><dd>2.3.0, macOS 확인<br>Windows 미검증</dd></div>
+    <div><dt>번호</dt><dd class="no">A-01</dd></div>
+  </dl>
+</div></section>
+
+<section class="sheet" id="a02"><div class="frame">
+  <div>
+    <div class="head"><h2>사용 흐름</h2><p>한 화면에서 모델을 열고, 구도를 고르고, 프롬프트를 복사합니다.</p></div>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><h3>모델 열기</h3>
+        <div class="thumb crop"><img src="studio.png" style="width: 760px; left: 0; top: 0;" alt=""></div>
+        <p>.skp, .glb를 열거나 캡처 이미지를 올립니다.</p><p class="who">AI 없이 됩니다</p></div>
+      <div class="step"><div class="n">2</div><h3>구도 잡기</h3>
+        <div class="thumb"><img src="capture.png" alt=""></div>
+        <p>걸어 다니며 시야각과 눈높이를 정하고 장면을 캡처합니다.</p><p class="who">AI 없이 됩니다</p></div>
+      <div class="step"><div class="n">3</div><h3>바라는 점 적기</h3>
+        <div class="thumb crop"><img src="request.png" style="width: 860px; left: -514px; top: -44px;" alt=""></div>
+        <p>평소 말하듯 적습니다. 비워 두면 원본을 지키는 글만 씁니다.</p><p class="who">자동 추론에 AI가 필요합니다</p></div>
+      <div class="step"><div class="n">4</div><h3>프롬프트 받기</h3>
+        <div class="thumb crop"><img src="result.png" style="width: 860px; left: -514px; top: -44px;" alt=""></div>
+        <p>영어와 한국어로 보고, 고치고, 복사합니다.</p><p class="who">직접 설정은 AI 없이 됩니다</p></div>
+      <div class="step"><div class="n">5</div><h3>ChatGPT에서 실사화</h3>
+        <div class="thumb out">각자의 ChatGPT<br>이 프로그램 밖</div>
+        <p>캡처와 프롬프트를 함께 붙여 넣습니다. 결과를 올리면 고칠 글을 씁니다.</p><p class="who">이미지 생성은 하지 않습니다</p></div>
+    </div>
+  </div>
+  <dl class="block">
+    <div><dt>도면명</dt><dd>사용 흐름</dd></div>
+    <div><dt>축척</dt><dd>축척 없음</dd></div>
+    <div><dt>번호</dt><dd class="no">A-02</dd></div>
+  </dl>
+</div></section>
+
+<section class="sheet" id="a03"><div class="frame">
+  <div>
+    <div class="head"><h2>시스템 구성</h2><p>세 층으로 나눈 단면입니다. 검은 칸은 AI 추론, 흰 칸은 규칙입니다.</p></div>
+    <svg width="1674" height="1020" viewBox="0 0 1674 1020">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#000"/></marker>
+      </defs>
+      <!-- 이 컴퓨터 안 -->
+      <rect x="48" y="40" width="1210" height="830" fill="none" stroke="#000" stroke-width="3"/>
+      <text x="72" y="80" font-size="24" font-weight="700">이 컴퓨터 안</text>
+      <!-- 층 표시: 단면도의 레벨 기호 -->
+      <g font-size="20">
+        <path d="M60 150 l12 0 l-6 10 z" fill="#000"/><text x="82" y="160" fill="#5c5c5c">브라우저</text>
+        <line x1="48" y1="400" x2="1258" y2="400" stroke="#000" stroke-width="1"/>
+        <path d="M60 430 l12 0 l-6 10 z" fill="#000"/><text x="82" y="440" fill="#5c5c5c">로컬 서버</text>
+        <line x1="48" y1="560" x2="1258" y2="560" stroke="#000" stroke-width="1"/>
+        <path d="M60 590 l12 0 l-6 10 z" fill="#000"/><text x="82" y="600" fill="#5c5c5c">엔진</text>
+      </g>
+
+      <!-- 브라우저 층 -->
+      <rect x="220" y="120" width="420" height="190" fill="#fff" stroke="#000" stroke-width="2"/>
+      <text x="244" y="164" font-size="30" font-weight="700">3D 화면 (studio)</text>
+      <text x="244" y="204" font-size="21">걷기, 시야각, 눈높이, 장면 캡처</text>
+      <text x="244" y="236" font-size="21">three.js r187</text>
+      <text x="244" y="280" font-size="19" fill="#5c5c5c">Blender가 없으면(Windows): Pyodide + openskp</text>
+      <rect x="800" y="120" width="420" height="190" fill="#fff" stroke="#000" stroke-width="2"/>
+      <text x="824" y="164" font-size="30" font-weight="700">프롬프트 화면 (smart)</text>
+      <text x="824" y="204" font-size="21">바라는 점, 결과, 편집, 복사</text>
+      <text x="824" y="236" font-size="21">직접 설정은 여기서 끝남 (AI 없음)</text>
+      <line x1="640" y1="215" x2="796" y2="215" stroke="#000" stroke-width="2" marker-end="url(#ar)"/>
+      <text x="718" y="200" font-size="18" text-anchor="middle" fill="#5c5c5c">캡처를 넘김</text>
+      <text x="718" y="244" font-size="18" text-anchor="middle" fill="#5c5c5c">IndexedDB</text>
+      <line x1="1010" y1="310" x2="1010" y2="420" stroke="#000" stroke-width="2" marker-end="url(#ar)"/>
+      <line x1="430" y1="310" x2="430" y2="420" stroke="#000" stroke-width="2" marker-end="url(#ar)"/>
+      <text x="444" y="350" font-size="18" fill="#5c5c5c">.skp 변환 (Mac)</text>
+      <text x="1024" y="350" font-size="18" fill="#5c5c5c">/think  /fix  /korean</text>
+
+      <!-- 서버 층 -->
+      <rect x="220" y="420" width="1000" height="116" fill="#fff" stroke="#000" stroke-width="2"/>
+      <text x="244" y="466" font-size="27" font-weight="700">Node.js 22 서버</text>
+      <text x="500" y="466" font-size="21">외부 패키지 없음. 이미지는 저장하지 않고, 이 컴퓨터 안의 모델에만 보냅니다.</text><text x="500" y="506" font-size="21">.skp는 Blender 5 Python과 openskp로 변환합니다 (Mac, Blender가 있을 때).</text>
+
+      <!-- 엔진 층: 프롬프트를 만드는 다섯 단계 -->
+      <g font-size="22">
+        <rect x="220" y="600" width="180" height="96" fill="#000"/><text x="310" y="642" text-anchor="middle" fill="#fff" font-weight="700">이미지 보기</text><text x="310" y="674" text-anchor="middle" fill="#fff" font-size="18">AI</text>
+        <rect x="425" y="600" width="180" height="96" fill="#000"/><text x="515" y="642" text-anchor="middle" fill="#fff" font-weight="700">요구 이해</text><text x="515" y="674" text-anchor="middle" fill="#fff" font-size="18">AI</text>
+        <rect x="630" y="600" width="180" height="96" fill="#000"/><text x="720" y="642" text-anchor="middle" fill="#fff" font-weight="700">지킬 것 추론</text><text x="720" y="674" text-anchor="middle" fill="#fff" font-size="18">AI</text>
+        <rect x="835" y="600" width="180" height="96" fill="#fff" stroke="#000" stroke-width="2"/><text x="925" y="642" text-anchor="middle" font-weight="700">프롬프트 쓰기</text><text x="925" y="674" text-anchor="middle" font-size="18">규칙</text>
+        <rect x="1040" y="600" width="180" height="96" fill="#fff" stroke="#000" stroke-width="2"/><text x="1130" y="642" text-anchor="middle" font-weight="700">빠진 조건 검사</text><text x="1130" y="674" text-anchor="middle" font-size="18">규칙</text>
+      </g>
+      <g stroke="#000" stroke-width="2">
+        <line x1="400" y1="648" x2="422" y2="648" marker-end="url(#ar)"/><line x1="605" y1="648" x2="627" y2="648" marker-end="url(#ar)"/>
+        <line x1="810" y1="648" x2="832" y2="648" marker-end="url(#ar)"/><line x1="1015" y1="648" x2="1037" y2="648" marker-end="url(#ar)"/>
+      </g>
+      <line x1="310" y1="536" x2="310" y2="596" stroke="#000" stroke-width="2" marker-end="url(#ar)"/>
+      <!-- 모델 이름 -->
+      <g font-size="19">
+        <line x1="310" y1="696" x2="310" y2="730" stroke="#000"/><text x="220" y="760">Mac: Apple Vision,</text><text x="220" y="786">Foundation Models</text><text x="220" y="818">Windows: Ollama</text><text x="220" y="844">qwen3-vl:8b-instruct</text>
+        <line x1="515" y1="696" x2="515" y2="730" stroke="#000"/><line x1="720" y1="696" x2="720" y2="730" stroke="#000"/><line x1="515" y1="730" x2="720" y2="730" stroke="#000"/>
+        <text x="618" y="760" text-anchor="middle">Ollama qwen3:8b</text><text x="618" y="786" text-anchor="middle" fill="#5c5c5c">한국어 보기도 이 모델</text>
+        <text x="835" y="760">미리 시험한 문장을 조립하고,</text><text x="835" y="786">모순과 빠진 조건을 규칙으로 걸러 냅니다.</text>
+        
+      </g>
+
+      <!-- 이 컴퓨터 밖 -->
+      <text x="1300" y="80" font-size="24" font-weight="700">밖</text>
+      <rect x="1300" y="120" width="330" height="190" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="10 8"/>
+      <text x="1324" y="164" font-size="28" font-weight="700">각자의 ChatGPT</text>
+      <text x="1324" y="204" font-size="20">사용자가 캡처와</text>
+      <text x="1324" y="232" font-size="20">프롬프트를 붙여 넣습니다</text>
+      <text x="1324" y="276" font-size="18" fill="#5c5c5c">프로그램이 보내지 않습니다</text>
+      <line x1="1220" y1="215" x2="1296" y2="215" stroke="#000" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#ar)"/>
+      <rect x="1300" y="420" width="330" height="200" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="10 8"/>
+      <text x="1324" y="464" font-size="28" font-weight="700">jsDelivr</text>
+      <text x="1324" y="504" font-size="20">Pyodide 약 10MB</text>
+      <text x="1324" y="532" font-size="20">브라우저 안에서 .skp를</text>
+      <text x="1324" y="560" font-size="20">처음 읽을 때 한 번 받습니다</text>
+      <text x="1324" y="598" font-size="18" fill="#5c5c5c">모델 파일은 보내지 않습니다</text>
+      <path d="M600 310 L600 372 L1280 372 L1280 520 L1296 520" fill="none" stroke="#000" stroke-width="1.5" stroke-dasharray="6 6" marker-end="url(#ar)"/>
+
+      <!-- 웹판 -->
+      <rect x="48" y="916" width="1582" height="76" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="10 8"/>
+      <text x="72" y="964" font-size="24" font-weight="700">웹판 (Vercel, 정적)</text>
+      <text x="340" y="964" font-size="21">브라우저 층만 올립니다. 3D 화면, 캡처, 직접 설정, 복사. 서버와 AI는 없습니다.</text>
+    </svg>
+  </div>
+  <dl class="block">
+    <div><dt>도면명</dt><dd>시스템 구성</dd></div>
+    <div><dt>축척</dt><dd>축척 없음</dd></div>
+    <div><dt>번호</dt><dd class="no">A-03</dd></div>
+  </dl>
+</div></section>
+</body>
+</html>
