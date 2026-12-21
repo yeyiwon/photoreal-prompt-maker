@@ -1,18 +1,17 @@
 // 이미지 관찰(Apple 모델)과 사용자의 말을 받아 추론하고 프롬프트를 쓴다. 추론과 글쓰기는 이 컴퓨터의 Ollama 모델이 한다.
 // 규칙 검사(lint)는 AI가 아니다. 모델이 답하지 못하면 규칙으로 대신 만들지 않고 실패라고 알린다.
 const Ko = require('./ko.js'); const V1 = require('../engine.js'); const V2 = require('../v2/prompt.js'); const Area = require('../step04/area.js');
-const HOST = process.env.OLLAMA_URL || 'http://127.0.0.1:11434'; const MODEL = process.env.THINK_MODEL || 'qwen3:8b';
+const MODEL = process.env.THINK_MODEL || 'qwen3:8b';
+const provider = require('./providers.js').localModel(MODEL);
 const S = { type: 'string' }; const list = (items, maxItems = 6) => ({ type: 'array', items, maxItems }); const of = (props) => ({ type: 'object', properties: props, required: Object.keys(props) });
 const CHINESE = /[\u4e00-\u9fff]/;
 
-async function ready() {
-  try { const { models } = await (await fetch(`${HOST}/api/tags`, { signal: AbortSignal.timeout(3000) })).json(); return models.some((m) => m.name === MODEL) ? '' : `Ollama에 ${MODEL} 모델이 없습니다. 터미널에서 ‘ollama pull ${MODEL}’ 명령을 한 번 실행해 주세요.`; } catch { return '추론 프로그램 Ollama가 켜져 있지 않습니다. 앱을 켜 주세요. 아직 없다면 ‘사용 방법’의 설치 순서를 보세요.'; }
-}
+const ready = () => provider.ready(`Ollama에 ${MODEL} 모델이 없습니다. 터미널에서 ‘ollama pull ${MODEL}’ 명령을 한 번 실행해 주세요.`);
 // 한 번의 추론. 모델이 생각한 글, 토큰 수, 걸린 시간을 기록에 남긴다. 답이 깨지면 씨앗을 바꿔 한 번만 다시 묻는다.
 async function ask(log, stage, system, user, format, { think = true, signal } = {}) {
   // 모델이 가끔 생각을 멈추지 못한다(검토 45번 중 2번). 정상 답은 3,900토큰을 넘지 않았으므로 거기서 끊고, 다시 물을 때는 생각 없이 답하게 한다
   for (let turn = 0; ; turn++) {
-    const res = await fetch(`${HOST}/api/chat`, { method: 'POST', signal, body: JSON.stringify({ model: MODEL, stream: true, think: think && !turn, keep_alive: '10m', format, options: { num_ctx: 16384, num_predict: 4000, temperature: 0.2, seed: 7 + turn }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+    const res = await provider.generate({ stream: true, think: think && !turn, keep_alive: '10m', format, options: { num_ctx: 16384, num_predict: 4000, temperature: 0.2, seed: 7 + turn }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }, signal);
     let rest = ''; let answer = ''; let thinking = ''; let d = {}; const read = new TextDecoder();
     const line = (t) => { if (!t.trim()) return; d = JSON.parse(t); if (d.error) throw new Error(d.error); answer += d.message?.content || ''; thinking += d.message?.thinking || ''; };
     for await (const part of res.body) { const lines = (rest + read.decode(part, { stream: true })).split('\n'); rest = lines.pop(); lines.forEach(line); } line(rest);
@@ -32,8 +31,8 @@ const head = (t) => { const w = t.toLowerCase().replace(/[^a-z ]/g, ' ').trim().
 // 2.1: 다른 물건은 칸에서 두 번 보고 전체 보기에서도 나와야 믿는다. 틀린 확인이 7개에서 2개로 줄고, 꼭 알 것은 54/66에서 45/66이 된다
 const VAGUE = /^(?:structure|area|line|lines|background|object|room|space|surface|base|strip|circle|image|model|furniture)$/;
 // look: 원본과 반전본을 견주는 기존 분석기의 답, see: 칸을 나눠 열린 질문을 한 답
-function evidence(look, see) {
-  const seen = V1.readSeen(look); const out = []; const add = (sure, where, text) => out.push({ id: `E${out.length + 1}`, sure, where, text });
+function evidence(look, see, facts) {
+  const seen = V1.readSeen(look); const out = []; let n = 0; const add = (sure, where, text, from = 'image') => out.push({ id: `E${++n}`, sure, where, text, from });
   const w = see.whole || {}; const whole = new Set([look.original, look.mirrored].flatMap((pass) => (pass ? pass.items.map((x) => head(x.thing)) : [])).concat(`${w.layout || ''} ${w.evidence || ''}`.split(/\W+/).map(head)));
   // 시점은 원본, 반전본, 기존 분석기 세 답이 모두 같아야 확인으로 본다
   const kind = (t) => (/without a roof|left out/.test(t) ? VIEWS.open : /outside/.test(t) ? VIEWS.outside : VIEWS.inside); const views = (see.views || []).filter(Boolean); const said = [...(seen ? [look.view] : []), ...views.map((v) => v.view)].map(kind); const one = new Set(said).size === 1;
@@ -46,8 +45,38 @@ function evidence(look, see) {
       const pair = [a.parts, see.again?.[i]?.parts || []].map((ps) => ps.find((q) => head(q.thing) === h)); const said = (q) => `${q.colour || ''} ${q.surface || ''}`.toLowerCase().match(/[a-z]+/g) || [];
       const look = both && pair[1] ? said(pair[0]).filter((x) => said(pair[1]).map(head).includes(head(x))) : said(p); add(GENERIC.test(h) ? both && !VAGUE.test(h) : both && whole.has(h), CELLS[i], look.length ? `${p.thing} (${look.join(' ')})` : p.thing); });
     if (a.bare && !/^none$/i.test(a.bare)) add(false, CELLS[i], `plain area: ${a.bare}`); });
-  if (see.texts?.length) add(true, 'whole picture', `readable lettering exists: ${see.texts.slice(0, 6).map((t) => `"${t.text}"`).join(', ')}`);
+  if (see.texts?.length) add(true, 'whole picture', 'Possible lettering. Preserve the original marks without retyping them.');
+  const f = model(facts); if (!f) return out;
+  // 모델의 좌표와 이름 기반 분류를 구분한다. 가려진 영역과 바닥 높이는 추정하지 않는다.
+  if (f.fov !== null) add(true, '', 'vertical field of view: ' + f.fov + ' degrees', 'model');
+  const pitch = facts.camera?.pitch;
+  if (Number.isFinite(pitch) && Math.abs(pitch) <= 90) {
+    add(true, '', 'measured view direction: ' + (pitch === 0 ? 'horizontal' :
+      Math.abs(pitch) + ' degrees ' + (pitch < 0 ? 'below' : 'above') + ' horizontal'), 'model');
+    // An image classifier may call a level shot an overhead view. Never let it override the measured direction.
+    for (const row of out) {
+      if (row.from === 'image' && row.text === 'view type: ' + VIEWS.open && pitch >= 0) row.sure = false;
+    }
+  }
+  for (const item of f.things) {
+    const material = item.materials.length ? ' / ' + item.materials.join(', ') : '';
+    add(false, item.cells.join(', '), item.kind + material, 'label');
+  }
   return out;
+}
+function model(f) {
+  if (!f || !Array.isArray(f.things)) return null;
+  const terms = /^(bookshelves|books|sofas|tables|desks|chairs|benches|plants|people|ceiling|light fittings|columns|doors|stairs|glazing|floor|walls)$/;
+  const materials = /^(wood|concrete|glass|metal|marble|stone|tile|fabric|leather|brick|plaster)$/;
+  const fov = f.camera?.fov;
+  return {
+    fov: Number.isFinite(fov) && fov > 0 && fov < 180 ? fov : null,
+    things: f.things.filter(t => terms.test(t?.kind) && Array.isArray(t.cells)).slice(0, 18).map(t => ({
+      kind: t.kind,
+      cells: CELLS.filter(c => t.cells.includes(c)),
+      materials: Array.isArray(t.materials) ? t.materials.filter(m => materials.test(m)).slice(0, 6) : [],
+    })).filter(t => t.cells.length),
+  };
 }
 // 추론에는 같은 물건을 한 줄로 묶어 준다. 색 이름은 프롬프트에 쓰지 않으므로 주지 않는다
 const bare = (t) => (t || '').replace(new RegExp(HUES, 'gi'), '').replace(/\b(?:smooth|plain|solid|flat|small|simple)\b/gi, '').replace(/^[\s,]*(?:and|with)?\s*|[\s,]+$/g, '').replace(/\s+/g, ' ');
@@ -135,7 +164,7 @@ async function reason(log, ev, { wishes, scope }, signal) {
   const at = new Map(ev.map((e) => [e.id, e])); p.unsure = []; p.light = [];
   for (const k of Object.keys(INTO)) p[k] = p[k].map((x) => ({ ...x, evidence: [...new Set(x.evidence.flatMap((e) => e.match(/E\d+/g) || []))].filter((e) => at.has(e)) }));
   // 한 번만 본 것에 기댄 판단은 사실로 쓰지 않는다
-  for (const k of ['structure', 'things']) { const sure = (x) => x.evidence.some((e) => at.get(e).sure); p.unsure.push(...p[k].filter((x) => !sure(x)).map((x) => ({ ...x, en: '' }))); p[k] = p[k].filter(sure); }
+  for (const k of ['structure', 'things']) { const sure = (x) => x.evidence.some((e) => at.get(e).sure && at.get(e).from === 'image'); p.unsure.push(...p[k].filter((x) => !sure(x)).map((x) => ({ ...x, en: '' }))); p[k] = p[k].filter(sure); }
   if (scope === 'only the light') p.surfaces = []; 
   return p;
 }
@@ -194,7 +223,7 @@ const FLAT = /\b(?:no|without)\b[^.;]*\btextur(?:es?|ed)\b|\b(?:no|without)\b[^.
 // 추론 모델은 이미지를 못 보므로 물건끼리의 배치를 지어낸다. 식탁을 둘러싼 의자를 “한 줄로 같은 쪽을 본다”고 쓴 일이 있었다(bench/final1)
 const TIES = /\b(?:next to|beside|near(?:by)?|facing|aligned|align(?:s|ing)?|in (?:a|an|one|their|separate) (?:\w+ )?rows?|rows? of|around|surround\w*|behind|in front of|opposite|adjacent|match(?:es|ing)?|relative to|beneath|below|underneath|against|along|between|same direction|(?:sits?|stands?|rests?|placed|set|lies?) on)\b/gi;
 const SHAPES = /\b(?:round|circular|oval|square|rectangular|hexagonal|curved|triangular)\b/gi;
-const BITS = /\b(?:legs?|undersides?|handles?|ribs?|rims?|arms?|armrests?|backrests?|feet|hinges?|knobs?)\b/gi; // 관찰이 말하지 않으면 있는지 알 수 없는 부품
+const BITS = /\b(?:legs?|undersides?|handles?|ribs?|rims?|arms?|armrests?|backrests?|feet|hinges?|knobs?|branch(?:es)?|stems?|trunks?)\b/gi; // 관찰이 말하지 않으면 있는지 알 수 없는 부품
 const TIMES = /\b(?:morning|evening|sunset|sunrise|dusk|dawn|golden|noon|midday|night)\b/gi;
 const sentences = (m) => PARTS.flatMap((k) => m[k].map((text) => ({ part: k, text })));
 const LOW = /sunset|sunrise|dusk|dawn|golden hour|evening|morning/i; const PLACE = /\b(?:office|library|book ?(?:store|shop)|restaurant|caf[eé]|classroom|hotel|shop|store|museum|gallery|living room|workspaces?)\b/i;
@@ -215,6 +244,9 @@ function judge(ev, wishes) {
     if ((t.match(/\b(?:left|right|cent(?:re|er))\b/gi) || []).length >= 3) say('claim', '여러 칸에 보인 것을 나뉜 부분처럼 적음', 'Positions come from a grid laid over the picture, not from the design. Name one place or none.'); // 천장이 위쪽 세 칸에 보이면 ‘세 구역’이 아니다
     if (/\bImage (?:[02-9]|\d{2,})\b/.test(t)) say('claim', '첨부하지 않은 이미지를 가리킴', 'Only Image 1 is attached. Remove the reference to another image.');
     if (META.test(t)) say('meta', '작성 메모가 프롬프트에 섞임', 'Write only what the image model must do; remove this note.');
+    // A crop showing part of a plant or shelf does not establish the number of parts.
+    const single = t.match(/\b(?:single|one) (?:[a-z-]+ )?(?:branch|stem|trunk|shelf|book|column|chair|table|plant|tree)\b/i);
+    if (single && !seen.includes(single[0].toLowerCase()) && !wish.includes(single[0].toLowerCase())) say('count', '확인되지 않은 단일 개체로 제한함', 'Keep visible parts as shown without guessing the count.');
     if (COUNT.test(t)) say('count', '확인하지 않은 개수를 적음', 'Remove the number.');
     const hue = t.match(HUES); if (hue && !wish.includes(hue[0].toLowerCase())) say('colour', `색 이름 ‘${hue[0]}’을 단정함`, `Remove the colour word "${hue[0]}"; colours come from Image 1.`);
     if (!NO.test(t) && !/\b(?:if|any|where|whether)\b/i.test(t)) for (const m of t.match(NOUNS) || []) { const h = head(m); if (!known.has(h) && !wish.includes(h)) say('claim', once.has(h) ? `한 번만 보인 ‘${m}’을 있다고 단정함` : `관찰에 없는 ‘${m}’을 있다고 단정함`, `"${m}" is not confirmed. Remove that word.`); }
@@ -224,7 +256,10 @@ function judge(ev, wishes) {
     const place = t.match(PLACE); if (place && !wish.includes(place[0].toLowerCase())) say('claim', `확인되지 않은 공간 이름 ‘${place[0]}’을 단정함`, `The use of the place is a guess. Replace "${place[0]}" by its visible parts.`);
     const stuff = (t.match(STUFF) || []).find((m) => !seen.includes(m.toLowerCase().replace(/en$|lic$|ed$|s$/, '')) && !wish.includes(m.toLowerCase())); if (stuff) say('claim', `확인되지 않은 재질 ‘${stuff}’을 단정함`, `The material "${stuff}" is not confirmed. Remove that word.`);
     const tie = !/\b(?:light|sun)\b/i.test(t) && (t.replace(/\b(?:gaps?|spaces?|joints?|lines?)(?: \w+)? between\b/gi, '').match(TIES) || []).find((m) => !seen.includes(m.toLowerCase())); if (tie) say('claim', `확인되지 않은 배치 ‘${tie}’을 단정함`, `"${tie}" says how things stand to each other, and that was not seen. Write about one thing only: which of its parts stays as it is.`);
-    const bit = (t.match(BITS) || []).find((m) => !seen.includes(m.toLowerCase().replace(/s$/, '')) && !wish.includes(m.toLowerCase())); if (bit) say('claim', `관찰에 없는 부품 ‘${bit}’을 적음`, `"${bit}" was never observed. Remove it.`);
+    const bit = (t.match(BITS) || []).find((m) => {
+      const stem = m.toLowerCase().replace(/branches$/, 'branch').replace(/s$/, '');
+      return !seen.includes(stem) && !wish.includes(stem);
+    }); if (bit) say('claim', `관찰에 없는 부품 ‘${bit}’을 적음`, `"${bit}" was never observed. Remove it.`);
     const time = (t.match(TIMES) || []).find((m) => !wish.includes(m.toLowerCase()) && !(/golden/i.test(m) && (LOW.test(wish) || /warm/.test(wish)))); if (time) say('light', `요청에 없는 시각이나 빛 ‘${time}’을 적음`, `The user did not ask for "${time}". Remove it.`);
     const from = inside && /light\b|\bsun\b/i.test(t) && t.match(/\bfrom (?:the )?(upper|lower) (left|right|cent(?:re|er))\b/i); if (from && !glass.includes(`${from[1]} ${from[2]}`.toLowerCase().replace('center', 'centre'))) say('light', '창이 확인되지 않은 쪽에서 빛이 들어온다고 씀', glass.length ? `No window was confirmed there. The glazing is at the ${glass.join(' and the ')}; let the light come in from there or do not name a side.` : 'No window was confirmed there. Do not name the side the light comes from.');
     if (/\bgrain\b/i.test(t) && !/\bwood/i.test(t) && told.length && !ev.some((e) => e.sure && told.includes(head(e.text.replace(/ \(.*$/, ''))) && /wood/i.test(e.text))) say('claim', '나무로 확인되지 않은 곳에 나뭇결을 적음', 'Only confirmed wood has grain. Remove the grain.');
@@ -272,8 +307,8 @@ async function review(log, d, plan, ev, c, signal) {
 }
 
 // said를 주면 의도 분석을 다시 하지 않고 사용자가 정한 대로 쓴다
-async function make({ look, see, request = '', said: given, w, h }, emit = () => {}, signal) {
-  const log = []; const ev = evidence(look, see); emit('evidence', ev);
+async function make({ look, see, request = '', said: given, w, h, facts }, emit = () => {}, signal) {
+  const log = []; const ev = evidence(look, see, facts); emit('evidence', ev);
   const said = given ? { ...given, conflicts: [] } : await intent(log, request, signal); await clean(log, said, signal); emit('intent', said);
   const plan = { ...await reason(log, ev, said, signal), ...said }; await clean(log, plan, signal); emit('plan', plan);
   const b = core(w, h, plan, ev); const d = draft(plan); emit('write', render(d, b));

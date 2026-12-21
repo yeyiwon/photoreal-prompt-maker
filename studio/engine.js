@@ -127,6 +127,7 @@ export function engine(canvas) {
     const p = new THREE.Vector3(x * 2 - 1, 1 - y * 2, 0.5).unproject(camera).sub(camera.position); const f = camera.getWorldDirection(new THREE.Vector3()); return { id: id - 1, normal: new THREE.Vector3(n[0], n[1], n[2]), point: p.multiplyScalar(z / p.dot(f)).add(camera.position) };
   }
   const down = new THREE.PerspectiveCamera(0.5, 1, 0.02, 300); // 발밑 바닥까지의 거리
+  function above(from) { if (!model) return false; down.position.copy(from); down.up.set(0, 0, 1); down.lookAt(from.x, from.y + 1, from.z); down.updateMatrixWorld(); return Boolean(measure(down, 1, 1, 0)[0]); } // 머리 위에 그린 면(천장, 지붕)이 있는지
   function floor(from) { if (!model) return null; down.position.copy(from); down.up.set(0, 0, -1); down.lookAt(from.x, from.y - 1, from.z); down.updateMatrixWorld(); const [id, z] = measure(down, 1, 1, 0); return id ? z : null; }
 
   function set(next) {
@@ -138,5 +139,5 @@ export function engine(canvas) {
     const t = new THREE.DataTexture(data.data, data.width, data.height, data.format || THREE.RGBAFormat, data.type, THREE.EquirectangularReflectionMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearFilter); t.flipY = data.flipY; t.needsUpdate = true; hdri?.dispose(); hdri = t; light();
   }
   const mark = (box) => { frameBox.visible = Boolean(box); if (box) frameBox.box.copy(box); reset(); };
-  return { renderer, scene, camera, look, mark, light, grade, reset, frame, size, still, maps, pick, floor, set, environment, get samples() { return [live.n, SAMPLES]; }, get model() { return model; } };
+  return { renderer, scene, camera, look, mark, light, grade, reset, frame, size, still, maps, pick, floor, above, set, environment, get samples() { return [live.n, SAMPLES]; }, get model() { return model; } };
 }

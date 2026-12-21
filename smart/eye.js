@@ -2,7 +2,8 @@
 // 이 컴퓨터의 Ollama 비전 모델에 묻고, vision/main.swift(look)와 smart/see.swift(see)와 같은 모양의 JSON을 낸다. 질문과 답의 틀도 두 파일을 그대로 옮겼다.
 // 이미지를 자르고 뒤집는 일은 브라우저가 미리 해서 보낸다(cuts). Node에는 이미지를 여는 기능이 없고, 의존성을 늘리지 않기 위해서다.
 // 기본은 생각하지 않는 instruct 판이다. qwen3-vl:8b(thinking 판)는 think:false를 무시하고 길게 생각해 한 번에 40~70초가 걸리고 답이 잘렸다(2026-12-21)
-const HOST = process.env.OLLAMA_URL || 'http://127.0.0.1:11434'; const MODEL = process.env.VISION_MODEL || 'qwen3-vl:8b-instruct';
+const MODEL = process.env.VISION_MODEL || 'qwen3-vl:8b-instruct';
+const provider = require('./providers.js').localModel(MODEL);
 const S = { type: 'string' }; const one = (...values) => ({ type: 'string', enum: values });
 const obj = (properties) => ({ type: 'object', properties, required: Object.keys(properties) });
 const many = (items, max) => ({ type: 'array', items, maxItems: max });
@@ -36,7 +37,7 @@ const VIEW = obj({ look: { ...S, description: 'One sentence: is there a roof, ce
 const LETTERS = obj({ texts: many(obj({ text: { ...S, description: 'The lettering exactly as written' }, large: { type: 'boolean', description: 'Is it large, like a sign or a title?' } }), 12) });
 
 async function ask(schema, question, image, signal) {
-  const r = await fetch(`${HOST}/api/chat`, { method: 'POST', signal, body: JSON.stringify({ model: MODEL, stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature: 0, seed: 7, num_predict: 1500 }, messages: [{ role: 'system', content: SAY }, { role: 'user', content: question, images: [image] }] }) });
+  const r = await provider.generate({ stream: false, think: false, keep_alive: '10m', format: schema, options: { temperature: 0, seed: 7, num_predict: 1500 }, messages: [{ role: 'system', content: SAY }, { role: 'user', content: question, images: [image] }] }, signal);
   if (!r.ok) throw new Error(`이미지 분석이 끝나지 않았습니다. (Ollama ${r.status})`);
   try { return JSON.parse((await r.json()).message.content); } catch { return null; } // 틀을 어긴 답은 Apple 쪽처럼 '못 봄'으로 둔다
 }
@@ -58,7 +59,5 @@ async function both(cuts, signal) {
 // 고칠 곳 몇 군데만 본다 (see.swift에 boxes를 준 경우와 같다)
 async function areas(cuts, signal) { const out = []; for (const c of need(cuts, cuts?.length || 0)) out.push(await ask(AREA, 'This is one part of an architectural picture. What is visible in it?', c, signal)); return { areas: out }; }
 
-async function ready() {
-  try { const { models } = await (await fetch(`${HOST}/api/tags`, { signal: AbortSignal.timeout(3000) })).json(); return models.some((m) => m.name === MODEL || m.name === `${MODEL}:latest`) ? '' : `이미지를 볼 비전 모델 ${MODEL}이 없습니다. 프로그램을 끄고 start.bat(Windows)이나 ./setup.sh(Mac, 리눅스)를 다시 실행하면 받을 수 있습니다. 직접 받으려면 ‘ollama pull ${MODEL}’(약 6GB).`; } catch { return '추론 프로그램 Ollama가 켜져 있지 않습니다. Ollama 앱을 켠 뒤 ‘다시 확인’을 눌러 주세요.'; }
-}
+const ready = () => provider.ready(`이미지를 볼 비전 모델 ${MODEL}이 없습니다. 프로그램을 끄고 start.bat(Windows)이나 ./setup.sh(Mac, 리눅스)를 다시 실행하면 받을 수 있습니다. 직접 받으려면 ‘ollama pull ${MODEL}’(약 6GB).`);
 module.exports = { both, areas, ready, MODEL, PASS, AREA };

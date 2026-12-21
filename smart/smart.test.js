@@ -102,3 +102,11 @@ test('서버: Ollama 비전일 때 /ready가 브라우저에 칸 자르기를 �
   } finally { S.use(false); }
   assert.equal((await get('/ready')).body.cut, false);
 });
+
+test('화분 일부만 보고 가지가 하나라고 단정하지 않는다', () => {
+  const draft = Object.fromEntries(T.PARTS.map(k => [k, []]));
+  draft.avoid.push('The plant at lower right stays as a single leafy branch with no added flowers or stems.');
+  const issues = T.lint(draft, [{sure:true, text:'plant with leaves and a stem', where:'lower right'}], SAID(), T.core(1920,1080));
+  assert.ok(issues.some(x => x.rule === 'count'));
+  assert.ok(issues.some(x => x.rule === 'claim' && x.ko.includes('branch')));
+});

@@ -14,7 +14,7 @@ const get = async (url, ms = 3000) => { try { const r = await fetch(url, { signa
 const running = () => { try { return JSON.parse(fs.readFileSync(RUN, 'utf8')); } catch { return null; } };
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const script = (name, args = []) => {
-  const r = WIN ? spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'setup.ps1'), ...args], { stdio: 'inherit' }) : spawnSync('bash', [path.join(ROOT, name), ...args], { stdio: 'inherit' });
+  const r = WIN ? spawnSync('powershell', ['-NoProfile', '-File', path.join(ROOT, 'setup.ps1'), ...args], { stdio: 'inherit' }) : spawnSync('bash', [path.join(ROOT, name), ...args], { stdio: 'inherit' });
   return r.status ?? 1;
 };
 

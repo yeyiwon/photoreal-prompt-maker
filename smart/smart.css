@@ -43,3 +43,35 @@ details h3 { margin: 20px 0 2px; font-size: 1rem; }
 .switch button { min-height: 44px; } .spot + label { margin-top: 12px; }
 #panel > .ask { margin-bottom: 24px; }
 .from3d { margin: 12px 0 0; text-align: center; color: var(--graphite); } .from3d a { color: var(--ink); }
+
+#plane { position: relative; transform-origin: top left; }
+#board.zoomed { cursor: grab; touch-action: none; }
+#board.drawing { cursor: crosshair; touch-action: none; }
+#board.drawing #boxes { pointer-events: none; }
+#plane img { user-select: none; pointer-events: none; }
+#locks i { position: absolute; outline: 2px solid #ffab32; box-shadow: 0 0 0 3px #241c10; pointer-events: none; }
+.tools,.target { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.tools button,.target select { color: var(--ink); background: var(--paper); border: 1px solid #9da4ab; border-radius: 7px; min-height: 40px; min-width: 42px; padding: 6px 10px; }
+.tools button[aria-pressed=true] { background: #ffcf78; color: #161616; }
+.target { justify-content: space-between; font-size: .94rem; }
+.target select { flex: 1; max-width: 240px; }
+#plane #after { clip-path: inset(0 0 0 var(--split, 50%)); }
+#panel small { overflow-wrap: anywhere; }
+.transfer { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin: 0 0 10px; }
+.transfer button { border:1px solid var(--line); border-radius:8px; background:white; color:var(--ink); min-height:42px; padding:8px 14px; font-weight:650; cursor:pointer; }
+#copyFrame { background:var(--ink); color:white; border-color:var(--ink); }
+.transfer button:hover { box-shadow:0 0 0 2px #aab1b9; }
+#dimensions, #transferStatus { font-size:.875rem; color:var(--graphite); }
+#dimensions { margin-right:auto; font-variant-numeric:tabular-nums; }
+#transferStatus { margin:0 0 12px; }
+#transferStatus:empty { display:none; }
+@media (max-width: 520px) { #dimensions { flex-basis:100%; } .transfer button { flex:1; } .under { flex-wrap:wrap; gap:12px; } }
+.under { flex-wrap:wrap; }
+.under a { color:var(--ink); }
+.slide { min-width:140px; }
+#prompt:lang(ko) { font-family:var(--ko); }
+#panel details small { display:block; }
+@media (max-width: 1100px) {
+  #dimensions { flex-basis:100%; }
+  .transfer button { flex:1 0 auto; padding:8px 10px; font-size:.9rem; }
+}

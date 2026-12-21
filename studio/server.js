@@ -5,7 +5,7 @@ const { pipeline } = require('node:stream/promises'); const { Transform } = requ
 const { findPython } = require('../server.js');
 const PORT = Number(process.env.PORT ?? 4176); const MAX = 600e6; const READ = path.join(__dirname, 'skp.py');
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.zip': 'application/zip' };
-const FILES = new Set(['index.html', 'studio.css', 'app.js', 'model.js', 'engine.js', 'maps.js', 'compare.js', 'handoff.js', 'skp-worker.js', 'skp-web.zip']);
+const FILES = new Set(['index.html', 'studio.css', 'app.js', 'model.js', 'engine.js', 'maps.js', 'compare.js', 'handoff.js', 'facts.js', 'skp-worker.js', 'skp-web.zip']);
 // 프롬프트와 비교 엔진은 기존 파일을 그대로 쓴다
 const LIB = new Set(['rules.js', 'library.js', 'engine.js', 'v2/prompt.js', 'v2/edges.js', 'step02/measure.js', 'simple/compose.js', 'simple/region.js', 'simple/check.js', 'step04/area.js', 'step04/detect.js', 'step05/judge.js']);
 const WHY = { 'not-skp': 'SketchUp 파일이 아니거나 앞부분이 손상된 파일입니다.', version: '아직 읽을 수 없는 새 SketchUp 형식입니다. SketchUp에서 2027 이하 버전으로 저장해 주세요.' };

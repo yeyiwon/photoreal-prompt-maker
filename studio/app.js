@@ -5,6 +5,7 @@ import { engine, TONES, LOOK, MAX_LAMPS } from './engine.js';
 import { fromSkp, fromGlb, build } from './model.js';
 import * as maps from './maps.js';
 import { prompt, fix, compare, inside, SAY, LEVELS } from './compare.js';
+import { facts, classify } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter((k) => k !== null && k !== undefined)); return n; };
@@ -19,16 +20,19 @@ const cam = () => E.camera;
 
 /* ── 열기 ── */
 async function open(file) {
-  if (busy) return; const kind = file.name.split('.').pop().toLowerCase(); if (!['skp', 'glb'].includes(kind)) { note(`.${kind} 파일은 열 수 없습니다. .skp 또는 .glb로 저장해 주세요.`, true); return; }
+  if (busy) return; stopMoving(); const kind = file.name.split('.').pop().toLowerCase(); if (!['skp', 'glb'].includes(kind)) { note(`.${kind} 파일은 열 수 없습니다. .skp 또는 .glb로 저장해 주세요.`, true); return; }
   busy = true; note(kind === 'skp' ? (LOCAL ? 'SketchUp 모델을 읽는 중입니다. 80MB 모델이 15초쯤 걸립니다.' : 'SketchUp 모델을 여는 중입니다. 처음 한 번은 읽기 도구(약 10MB)를 내려받습니다.') : '모델을 읽는 중입니다.');
   try {
     let raw; if (kind === 'glb') raw = await fromGlb(await file.arrayBuffer()); else raw = await fromSkp(await readSkp(file));
-    document.body.classList.remove('empty'); $('start').hidden = true; view.hidden = $('modes').hidden = $('again').hidden = $('render').hidden = false;
-    if (!E) { E = engine(view); orbit = new OrbitControls(cam(), view); orbit.zoomToCursor = true; orbit.addEventListener('change', () => { if (mode === 'orbit') moved(); }); }
+    document.body.classList.remove('empty','advanced'); $('settings').setAttribute('aria-expanded','false'); $('start').hidden = true; view.hidden = $('modes').hidden = $('png').hidden = $('again').hidden = $('render').hidden = false;
+    if (!E) { E = engine(view); orbit = new OrbitControls(cam(), view); orbit.zoomToCursor = true; watchView(); orbit.addEventListener('change', () => { if (mode !== 'walk') { ground = null; moved(); } }); }
     renders.forEach((r) => URL.revokeObjectURL(r.url)); renders = []; fileName = file.name.replace(/\.\w+$/, ''); key = `studio:${file.name}:${file.size}`; $('name').textContent = file.name; current = -1;
     Object.assign(E.look, structuredClone(LOOK)); shots = []; mats = {}; sel = paint = base = chosen = -1; result = null; placing = false; tab = 'camera'; if (sky) { sky = ''; await E.environment(null); } let saved = {}; try { saved = JSON.parse(localStorage.getItem(key)) || {}; } catch { /* 저장된 것이 없거나 읽을 수 없다 */ }
-    if (saved.look) Object.assign(E.look, saved.look); if (saved.shots) shots = saved.shots; if (saved.ratio) ratio = saved.ratio; const m = build(raw); m.materials.forEach((x) => { x.userData.first = { color: `#${x.color.getHexString()}`, roughness: x.roughness, metalness: x.metalness, opacity: x.opacity, glow: 0 }; }); mats = saved.mats || {}; (saved.off || []).forEach((i) => m.off.add(i)); m.layers.forEach((l) => { l.first = l.hidden; l.hidden = saved.layers?.[l.name] ?? l.hidden; }); m.refresh(); E.set(m); Object.keys(mats).forEach((i) => dye(i)); plant(); fit(); setMode('orbit'); const first = m.cameras[0]; if (first) place({ ...first }); else overview(); draw(); window.studio = { E };
+    if (saved.look) Object.assign(E.look, saved.look); if (saved.shots) shots = saved.shots; ratio = saved.ratio ?? 16 / 9; const m = build(raw); m.materials.forEach((x) => { x.userData.first = { color: `#${x.color.getHexString()}`, roughness: x.roughness, metalness: x.metalness, opacity: x.opacity, glow: 0 }; }); mats = saved.mats || {}; (saved.off || []).forEach((i) => m.off.add(i)); m.layers.forEach((l) => { l.first = l.hidden; l.hidden = saved.layers?.[l.name] ?? l.hidden; }); m.refresh(); E.set(m); Object.keys(mats).forEach((i) => dye(i)); plant(); fit(); setMode('orbit'); const first = m.cameras[0]; if (first) place({ ...first }); else overview();
+    initial = snapshot(); undoViews.length = 0; $('undoView').disabled = true;
+    draw(); window.studio = { E };
     note([`${m.info.format}, 물체 ${m.stats.objects.toLocaleString()}개, 삼각형 ${Math.round(m.stats.triangles).toLocaleString()}개`, ...m.info.warnings].join('. '));
+    if (!m.info.warnings.length) chooseFloor(false);
   } catch (e) { console.error(e); note(e.message || '파일을 열지 못했습니다.', true); } finally { busy = false; }
 }
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -49,25 +53,202 @@ const save = () => { try { localStorage.setItem(key, JSON.stringify({ look: E.lo
 function moved() { E.reset(); current = -1; syncCamera(); }
 function place({ eye: at, target, fov }) { cam().position.fromArray(at); cam().up.set(0, 1, 0); if (fov) cam().fov = fov; cam().updateProjectionMatrix(); orbit.target.fromArray(target); cam().lookAt(orbit.target); orbit.update(); ground = null; moved(); }
 function overview() { const s = E.model.box.getBoundingSphere(new THREE.Sphere()); const d = s.radius / Math.sin(THREE.MathUtils.degToRad(cam().fov / 2)) * 0.8; place({ eye: s.center.clone().addScaledVector(new THREE.Vector3(0.55, 0.5, 0.75).normalize(), d).toArray(), target: s.center.toArray() }); }
-function setMode(next) { mode = next; orbit.enabled = next === 'orbit'; press($('mode-orbit'), next === 'orbit'); press($('mode-walk'), next === 'walk'); if (next === 'orbit') { const f = cam().getWorldDirection(new THREE.Vector3()); orbit.target.copy(cam().position).addScaledVector(f, Math.max(1, orbit.target.distanceTo(cam().position))); orbit.update(); } else note('끌어서 둘러보고, W A S D나 화살표로 걷습니다. 바닥을 두 번 누르면 그 자리에 섭니다.'); }
+let initial = null;
+let picking = false;
+let lastWheel = -Infinity;
+const undoViews = [];
+const snapshot = () => ({ ...shape(), mode, eyeHeight:eye, ground, ratio });
+function remember() {
+  if (busy || !initial) return;
+  const state = snapshot();
+  if (JSON.stringify(state) === JSON.stringify(undoViews.at(-1))) return;
+  undoViews.push(state);
+  if (undoViews.length > 40) undoViews.shift();
+  $('undoView').disabled = false;
+}
+function restoreView(state) {
+  if (!state || busy) return;
+  ratio = state.ratio; eye = state.eyeHeight;
+  fit(); setMode(state.mode); place(state); ground = state.ground;
+  drawRight(); save(); $('undoView').disabled = !undoViews.length;
+}
+function undoView() {
+  if (busy) return;
+  const now = JSON.stringify(snapshot());
+  while (undoViews.length && JSON.stringify(undoViews.at(-1)) === now) undoViews.pop();
+  restoreView(undoViews.pop());
+  $('undoView').disabled = !undoViews.length;
+}
+function chooseFloor(on) {
+  picking = on;
+  orbit.enabled = !on && mode !== 'walk';
+  view.classList.toggle('placing',on);
+  press($('stand'),on);
+  $('stand').textContent = on ? '바닥 선택 취소' : '바닥 찍고 서기';
+  stopMoving();
+  note(on ? '서고 싶은 바닥을 한 번 누르세요. 취소는 Esc' :
+    mode === 'walk' ? '휠로 확대·축소 · 드래그로 둘러보기 · WASD로 걷기 · Q 내리기 / E 올리기' :
+    mode === 'pan' ? '끌어서 화면 이동 · 휠로 확대 및 축소' : '휠로 확대·축소 · 드래그로 회전 · Q 내리기 / E 올리기 · 바닥 클릭으로 입장');
+}
+function setMode(next) {
+  const leavingWalk = mode === 'walk' && next !== 'walk';
+  mode = next;
+  if (leavingWalk) {
+    orbit.target.copy(cam().position).addScaledVector(cam().getWorldDirection(new THREE.Vector3()), 3);
+    orbit.update();
+  }
+  orbit.mouseButtons.LEFT = next === 'pan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  orbit.touches.ONE = next === 'pan' ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  for (const id of ['orbit','pan','walk']) press($('mode-'+id),next === id);
+  chooseFloor(false);
+}
+function horizontal() {
+  const v = cam().getWorldDirection(new THREE.Vector3()).setY(0);
+  return v.lengthSq() < .0001 ? v.set(0,0,-1) : v.normalize();
+}
+function enterAt(hit) {
+  if (!hit || hit.normal.y < .72) {
+    note('평평한 바닥을 눌러 주세요. 벽이나 빈 공간에는 설 수 없어요.',true);
+    return;
+  }
+  const m = E.model;
+  m.sorted ??= classify(m.nodes, m.layers);
+  if (['ceiling','tables','desks','chairs','sofas','bookshelves','books','benches'].includes(m.sorted.kind[hit.id])) {
+    note('가구나 천장으로 표시된 면입니다. 빈 바닥을 눌러 주세요.',true); return;
+  }
+  remember(); setMode('walk'); stand(hit.point); view.focus({preventScroll:true});
+}
+function stepAcross(forward, right) {
+  const f = horizontal();
+  cam().position.addScaledVector(f,forward).addScaledVector(new THREE.Vector3(-f.z,0,f.x),right);
+  if (ground !== null && performance.now()-lastFloorCheck > 100) {
+    lastFloorCheck = performance.now();
+    const d = E.floor(cam().position);
+    if (d !== null && eye-d < .25 && d-eye < .5) {
+      cam().position.y += eye-d;
+      ground = cam().position.y-eye;
+    }
+  }
+  moved();
+}
+function level() {
+  if (busy) return;
+  remember(); setMode('walk');
+  cam().lookAt(cam().position.clone().add(horizontal())); moved();
+}
+// 휠은 이동이나 바닥 감지와 분리한다. 캡처와 구도 저장에도 같은 화각을 쓴다.
+function zoomBy(amount) {
+  const half = THREE.MathUtils.degToRad(cam().fov / 2);
+  const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(half) * Math.exp(-amount)));
+  cam().fov = THREE.MathUtils.clamp(fov, 8, 110);
+  cam().updateProjectionMatrix();
+  moved();
+}
+function lift(distance) {
+  if (ground !== null) {
+    const next = Math.max(.15, cam().position.y - ground + distance);
+    distance = ground + next - cam().position.y;
+    if (next <= 5) eye = next;
+    else ground = null;
+  }
+  cam().position.y += distance;
+  orbit.target.y += distance;
+  moved();
+}
+function watchView() {
+  orbit.zoomSpeed = .92; orbit.rotateSpeed = .55;
+  view.addEventListener('pointerdown', e => {
+    if (!picking && e.isPrimary && !busy) remember();
+  }, true);
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (busy || !e.deltaY) return;
+    if (performance.now()-lastWheel > 250) remember();
+    lastWheel = performance.now();
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode ? view.clientHeight : 1);
+    zoomBy(THREE.MathUtils.clamp(-delta * (e.ctrlKey ? .01 : .0016), -.45, .45));
+  }, {capture:true, passive:false});
+  for (const [id, action] of Object.entries({
+    zoomIn: () => zoomBy(.2), zoomOut: () => zoomBy(-.2),
+    raiseView: () => lift(.25), lowerView: () => lift(-.25),
+  })) {
+    $(id).onclick = () => {
+      if (busy || !E.model) return;
+      remember(); stopMoving(); action();
+    };
+  }
+}
 function stand(at) { // 바닥의 한 점에 눈높이로 선다
   ground = at.y; cam().position.set(at.x, at.y + eye, at.z); const f = cam().getWorldDirection(new THREE.Vector3()).setY(0); if (f.lengthSq() < 0.01) f.set(0, 0, -1); cam().lookAt(cam().position.clone().add(f.normalize())); orbit.target.copy(cam().position).add(f.multiplyScalar(3)); moved();
 }
 const keys = new Set(); const MOVES = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
-addEventListener('keydown', (e) => { if (mode === 'walk' && MOVES[e.code] && !e.metaKey && !e.ctrlKey && !e.target.closest('input, select, textarea')) { keys.add(e.code); e.preventDefault(); } }); addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-let drag = null; view.addEventListener('pointerdown', (e) => { view.focus({ preventScroll: true }); drag = { x: e.clientX, y: e.clientY, far: 0 }; if (mode === 'walk') view.setPointerCapture(e.pointerId); });
-view.addEventListener('pointermove', (e) => {
-  if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; drag.far += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY; if (mode !== 'walk') return;
-  const r = new THREE.Euler().setFromQuaternion(cam().quaternion, 'YXZ'); const k = THREE.MathUtils.degToRad(cam().fov) / view.clientHeight; r.y += dx * k; r.x = Math.max(-1.5, Math.min(1.5, r.x + dy * k)); r.z = 0; cam().quaternion.setFromEuler(r); moved();
+const travel = new THREE.Vector2();
+const LIFT = { KeyQ: -1, KeyE: 1 };
+let lastFloorCheck = 0;
+let drag = null;
+function stopMoving() { keys.clear(); travel.set(0,0); drag = null; }
+addEventListener('keydown',e=>{
+  if (!E?.model || busy || e.target.closest('input, select, textarea')) return;
+  if (e.key==='Escape') {
+    if (picking) chooseFloor(false);
+    else if (document.body.classList.contains('advanced')) $('settings').click();
+    else if (mode==='walk') { remember(); setMode('orbit'); }
+    return;
+  }
+  if ((e.metaKey || e.ctrlKey) && e.code==='KeyZ' && !e.shiftKey) { e.preventDefault(); undoView(); return; }
+  if ((!MOVES[e.code] && !LIFT[e.code]) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!keys.size) remember();
+  if (MOVES[e.code] && (mode!=='walk' || picking)) setMode('walk');
+  keys.add(e.code); e.preventDefault();
 });
-view.addEventListener('pointerup', (e) => { const click = drag && drag.far < 4 && e.button === 0; drag = null; if (!click) return; const hit = spot(e); if (!placing) return; /* 물체를 골라 고치는 기능은 쓰지 않는다. 구도만 고른다 */ placing = false; view.classList.remove('placing'); if (!hit) { note('물체가 있는 곳을 눌러 주세요.', true); draw(); return; } E.look.lamps.push({ at: hit.point.addScaledVector(hit.normal, 0.15).toArray(), power: 5, k: 3500, down: hit.normal.y < -0.5 }); E.light(); save(); draw(); });
-view.addEventListener('pointercancel', () => { drag = null; });
+addEventListener('keyup',e=>keys.delete(e.code));
+addEventListener('blur',stopMoving);
+view.addEventListener('pointerdown',e=>{
+  if (busy || !e.isPrimary) {drag=null; return;}
+  view.focus({preventScroll:true});
+  drag={x:e.clientX,y:e.clientY,far:0,pan:e.button===2 || e.shiftKey};
+  if (mode==='walk' || picking) view.setPointerCapture(e.pointerId);
+});
+view.addEventListener('contextmenu', e => e.preventDefault());
+view.addEventListener('pointermove',e=>{
+  if (!drag || busy) return;
+  const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  drag.far+=Math.abs(dx)+Math.abs(dy);drag.x=e.clientX;drag.y=e.clientY;
+  if (mode!=='walk' || picking) return;
+  const k=THREE.MathUtils.degToRad(cam().fov)/view.clientHeight;
+  if (drag.pan) {
+    const delta=new THREE.Vector3(-dx,dy,0).applyQuaternion(cam().quaternion);
+    cam().position.addScaledVector(delta,k*2); ground=null;
+  } else {
+    const r=new THREE.Euler().setFromQuaternion(cam().quaternion,'YXZ');
+    r.y-=dx*k; r.x=THREE.MathUtils.clamp(r.x-dy*k,-1.5,1.5); r.z=0;
+    cam().quaternion.setFromEuler(r);
+  }
+  moved();
+});
+view.addEventListener('pointerup',e=>{
+  const click=drag && drag.far<4 && e.button===0 && !drag.pan;
+  drag=null;
+  if (!click || busy || placing || mode==='pan' && !picking) return;
+  const hit=spot(e);
+  if (picking || hit?.normal.y>=.72) enterAt(hit);
+  else if (hit && mode==='orbit') { orbit.target.copy(hit.point); orbit.update(); moved(); }
+});
+view.addEventListener('pointercancel',()=>{drag=null;});
 const spot = (e) => { const b = view.getBoundingClientRect(); return E.pick((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height); };
-view.addEventListener('dblclick', (e) => { const hit = spot(e); if (!hit) return; if (mode === 'walk') stand(hit.point); else { orbit.target.copy(hit.point); orbit.update(); moved(); } });
+const direction = new THREE.Vector2();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function walk(seconds) {
-  const go = [0, 0]; keys.forEach((k) => { go[0] += MOVES[k][0]; go[1] += MOVES[k][1]; }); if (mode !== 'walk' || (!go[0] && !go[1])) return;
-  const f = cam().getWorldDirection(new THREE.Vector3()).setY(0).normalize(); const side = new THREE.Vector3(-f.z, 0, f.x); cam().position.addScaledVector(f, go[1] * 1.8 * seconds).addScaledVector(side, go[0] * 1.8 * seconds);
-  if (ground !== null) { const d = E.floor(cam().position); if (d !== null && eye - d < 0.25 && d - eye < 0.5) { cam().position.y += eye - d; ground = cam().position.y - eye; } } moved(); // 계단만큼은 따라 오르내리고 가구 위로는 올라가지 않는다
+  const up = Number(keys.has('KeyE')) - Number(keys.has('KeyQ'));
+  if (up) lift(up * seconds * 1.5);
+  if (mode!=='walk' || picking) return;
+  direction.set(0,0);
+  for (const key of keys) { if (!MOVES[key]) continue; const [x,y]=MOVES[key]; direction.x+=x; direction.y+=y; }
+  direction.normalize().multiplyScalar(1.8);
+  travel.lerp(direction, reduced.matches ? 1 : 1-Math.exp(-seconds*(keys.size ? 15 : 25)));
+  if (travel.lengthSq()<.0001) {travel.set(0,0);return;}
+  stepAcross(travel.y*seconds,travel.x*seconds);
 }
 let before = 0; function loop(now) { requestAnimationFrame(loop); if (!E?.model || busy) return; walk(Math.min(0.1, (now - before) / 1000)); before = now; E.frame(); }
 requestAnimationFrame(loop);
@@ -75,22 +256,68 @@ function fit() { const s = $('stage'); const w = s.clientWidth; const h = s.clie
 new ResizeObserver(() => { if (E?.model && !busy) fit(); }).observe($('stage'));
 
 /* ── 저장한 구도와 렌더 ── */
-const shape = () => ({ eye: cam().position.toArray(), target: (mode === 'orbit' ? orbit.target : cam().position.clone().addScaledVector(cam().getWorldDirection(new THREE.Vector3()), 3)).toArray(), fov: cam().fov });
+const shape = () => ({ eye: cam().position.toArray(), target: (mode !== 'walk' ? orbit.target : cam().position.clone().addScaledVector(cam().getWorldDirection(new THREE.Vector3()), 3)).toArray(), fov: cam().fov });
 async function thumb() { const w = 480; const h = Math.round(w / cam().aspect); const b = await createImageBitmap(await E.still(w, h)); const c = el('canvas', { width: 236, height: 132 }); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; const k = Math.max(236 / w, 132 / h); g.drawImage(b, (236 - w * k) / 2, (132 - h * k) / 2, w * k, h * k); return c.toDataURL('image/jpeg', 0.8); }
-async function keepShot() { shots.push({ name: `구도 ${shots.reduce((n, s) => Math.max(n, Number(s.name.match(/^구도 (\d+)$/)?.[1]) || 0), 0) + 1}`, ...shape(), ratio, ground, thumb: await thumb() }); current = shots.length - 1; save(); drawBottom(); }
-function goShot(i) { const s = shots[i]; if (s.ratio && s.ratio !== ratio) { ratio = s.ratio; fit(); } place(s); ground = s.ground ?? null; if (mode === 'walk') setMode('walk'); current = i; draw(); }
+async function keepShot() { stopMoving(); shots.push({ name: `구도 ${shots.reduce((n, s) => Math.max(n, Number(s.name.match(/^구도 (\d+)$/)?.[1]) || 0), 0) + 1}`, ...shape(), ratio, ground, thumb: await thumb() }); current = shots.length - 1; save(); drawBottom(); }
+function goShot(i) { remember(); const s = shots[i]; if (s.ratio != null && s.ratio !== ratio) { ratio = s.ratio; fit(); } place(s); ground = s.ground ?? null; if (ground !== null) eye = cam().position.y-ground; if (mode === 'walk') setMode('walk'); current = i; draw(); }
 async function render() {
   if (busy) return; busy = true; $('render').disabled = true; const h = Math.round(width / (ratio || cam().aspect)); const t = performance.now();
   try {
     const blob = await E.still(width, h, (p) => { $('render').textContent = `렌더 중 ${Math.round(p * 100)}%`; }); const url = URL.createObjectURL(blob); const name = `${fileName} ${String(renders.length + 1).padStart(2, '0')}.png`; const iw = 480; const ih = Math.round(iw * h / width); const near = E.maps(cam(), iw, ih).ids; renders.push({ url, name, w: width, h, cam: cam().clone(), ids: { w: iw, h: ih, data: Int32Array.from({ length: iw * ih }, (_, i) => near[i * 4]) } }); base = renders.length - 1; result = null; el('a', { href: url, download: name }).click(); note(`${width}×${h} 이미지를 저장했습니다. ${((performance.now() - t) / 1000).toFixed(1)}초 걸렸습니다.`); drawBottom();
   } catch (e) { console.error(e); note(e.message, true); } finally { busy = false; $('render').disabled = false; $('render').textContent = '렌더 저장'; fit(); if (tab === 'ai') drawRight(); }
 }
-async function handoff() { // 지금 구도를 원본 재질과 텍스처 그대로 캡처해 프롬프트 화면으로 넘긴다
-  if (busy) return; busy = true; const b = $('render'); b.disabled = true; const h = Math.round(width / (ratio || cam().aspect));
-  try { const blob = await E.still(width, h, (p) => { b.textContent = `캡처 중 ${Math.round(p * 100)}%`; }); await Handoff.put(new File([blob], `${fileName} 구도.png`, { type: 'image/png' })); location.href = '../smart/?from=3d'; } catch (e) { console.error(e); note('캡처를 넘기지 못했습니다. 다시 시도해 주세요.', true); } finally { busy = false; b.disabled = false; b.textContent = '이 구도로 프롬프트 만들기'; fit(); }
+// 지금 구도에서 모델로 확인되는 것(studio/facts.js). 작은 물체 번호 그림 한 장이면 된다
+function measured(camera) {
+  const M = E.model; const w = 480; const h = Math.round(w / camera.aspect); M.sorted ??= classify(M.nodes, M.layers);
+
+  const result = facts({
+    ids: E.maps(camera, w, h).ids, w, h, nodes: M.nodes, layers: M.layers,
+    materials: M.materials.map(m => ({ name: m.name, textured: Boolean(m.map) })),
+    paints: M.paints, sorted: M.sorted, fov: camera.getEffectiveFOV(),
+  });
+  result.camera.pitch = Math.round(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(camera.getWorldDirection(new THREE.Vector3()).y,-1,1)))*10)/10;
+  result.camera.position = camera.position.toArray();
+  result.camera.rotation = camera.quaternion.toArray();
+  // 카메라 좌표계에서 무한히 먼 축 방향을 프레임에 투영한다. 평행선은 유한한 소실점이 없다.
+  const inverse = camera.quaternion.clone().invert();
+  const tangent = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2));
+  result.camera.vanishing = [[1,0,0],[0,1,0],[0,0,1]].map(axis => {
+    const v = new THREE.Vector3(...axis).applyQuaternion(inverse);
+    if (Math.abs(v.z) < 1e-6) return null;
+    return [.5 - v.x / (2 * tangent * camera.aspect * v.z), .5 + v.y / (2 * tangent * v.z)];
+  });
+  return result;
+}
+async function handoff(download = false) { // 지금 구도를 원본 재질과 텍스처 그대로 캡처해 프롬프트 화면으로 넘긴다
+  if (busy) return; chooseFloor(false); busy = true; const b = $(download ? 'png' : 'render');
+  const label = b.textContent;
+  $('png').disabled = $('render').disabled = true; const h = Math.round(width / (ratio || cam().aspect));
+  try {
+    const camera = cam().clone();
+    camera.aspect = width / h;
+    const blob = await E.still(width, h, (p) => { b.textContent = `캡처 중 ${Math.round(p * 100)}%`; }); const file = new File([blob], `${fileName} 구도.png`, { type: 'image/png' });
+    if (download) {
+      const url = URL.createObjectURL(file);
+      el('a', { href: url, download: file.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      note(width + '×' + h + ' PNG 다운로드를 요청했습니다.');
+      return;
+    }
+    let facts = null;
+    try { facts = measured(camera); } catch { /* 측정 불가 시에도 구도를 보낸다 */ }
+    const key = await Handoff.put({ file, facts });
+    location.href = '../smart/?from=3d&frame=' + key;
+  } catch {
+    note(download ? 'PNG를 만들지 못했습니다. 다시 시도해 주세요.' : '구도를 넘기지 못했습니다. PNG로 저장 후 이미지로 열어 주세요.', true);
+  } finally {
+    busy = false;
+    $('png').disabled = $('render').disabled = false;
+    b.textContent = label;
+    fit();
+  }
 }
 function drawBottom() {
-  const cams = E.model.cameras.map((c) => button('', () => { place(c); drawBottom(); }, 'add', { textContent: c.name }));
+  const cams = E.model.cameras.map((c) => button('', () => { remember(); place(c); drawBottom(); }, 'add', { textContent: c.name }));
   const list = shots.map((s, i) => el('div', { className: 'shot' }, press(el('button', { type: 'button', onclick: () => goShot(i) }, el('img', { src: s.thumb, alt: '' }), el('span', { textContent: s.name })), current === i), button('×', () => { shots.splice(i, 1); current = -1; save(); drawBottom(); }, 'x', { ariaLabel: `${s.name} 지우기` })));
   $('bottom').replaceChildren(el('section', {}, el('h2', { textContent: '구도' }), el('div', { className: 'strip' }, ...cams, ...list, button('지금 구도 저장', keepShot, 'add'))),
     renders.length ? el('section', {}, el('h2', { textContent: '렌더' }), el('div', { className: 'strip' }, ...renders.map((r, i) => el('div', { className: 'shot' }, press(el('button', { type: 'button', onclick: () => { if (base !== i) { base = i; result = null; chosen = -1; } tab = 'ai'; draw(); } }, el('img', { src: r.url, alt: '' }), el('span', { textContent: `${String(i + 1).padStart(2, '0')}, ${r.w}×${r.h}` })), tab === 'ai' && base === i))))) : '');
@@ -108,10 +335,17 @@ function drawRight() {
   $('panel').replaceChildren(...{ thing: thingPanel, camera: cameraPanel, light: lightPanel, ai: aiPanel }[tab]()); drawCompare();
 }
 function cameraPanel() {
-  const fov = slide('시야각', cam().fov, [15, 100, 1], lens, (v) => { cam().fov = v; cam().updateProjectionMatrix(); moved(); }); const height = slide('눈높이', ground === null ? eye : cam().position.y - ground, [0.3, 5, 0.05], (v) => `${v.toFixed(2)}m`, (v) => { eye = v; if (ground === null) { const d = E.floor(cam().position); if (d === null) { note('발밑에 바닥이 없어 눈높이를 맞출 수 없습니다.', true); return; } ground = cam().position.y - d; } const d = ground + v - cam().position.y; cam().position.y += d; orbit.target.y += d; if (mode === 'orbit') orbit.update(); moved(); });
-  const at = el('dd'); sync = () => { fov.querySelector('input').value = cam().fov; fov.querySelector('output').textContent = lens(cam().fov); at.textContent = cam().position.toArray().map((v) => v.toFixed(2)).join(', '); }; sync();
-  return [section('카메라', fov, height, el('dl', { className: 'facts' }, el('dt', { textContent: '위치(m)' }), at), el('div', { className: 'row' }, button('모델 전체 보기', overview))),
-    section('저장할 이미지', pickOne('비율', ratio, [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [1, '1:1'], [9 / 16, '9:16'], [0, '화면에 맞춤']], (v) => { ratio = Number(v); fit(); moved(); }), pickOne('가로 크기', width, [[1280, '1280'], [1920, '1920'], [2560, '2560'], [3840, '3840']], (v) => { width = Number(v); })),
+  const fov = slide('시야각', cam().fov, [8, 110, 1], lens, (v) => { cam().fov = v; cam().updateProjectionMatrix(); moved(); }); const height = slide('눈높이', ground === null ? eye : cam().position.y - ground, [0.15, 5, 0.05], (v) => `${v.toFixed(2)}m`, (v) => { eye = v; if (ground === null) { const d = E.floor(cam().position); if (d === null) { note('발밑에 바닥이 없어 눈높이를 맞출 수 없습니다.', true); return; } ground = cam().position.y - d; } const d = ground + v - cam().position.y; cam().position.y += d; orbit.target.y += d; if (mode !== 'walk') orbit.update(); moved(); });
+  for (const field of [fov,height]) {
+    field.addEventListener('pointerdown', remember);
+    field.addEventListener('keydown', e => { if (!e.repeat) remember(); });
+  }
+  const at = el('dd'); sync = () => {
+    height.querySelector('input').value = eye;
+    height.querySelector('output').textContent = ground === null ? '자유 이동' : eye.toFixed(2)+'m';
+    fov.querySelector('input').value = cam().fov; fov.querySelector('output').textContent = lens(cam().fov); at.textContent = cam().position.toArray().map((v) => v.toFixed(2)).join(', '); }; sync();
+  return [section('카메라', fov, height, el('dl', { className: 'facts' }, el('dt', { textContent: '위치(m)' }), at), el('div', { className: 'row' }, button('모델 전체 보기', () => { remember(); setMode('orbit'); overview(); }))),
+    section('저장할 이미지', pickOne('비율', ratio, [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [1, '1:1'], [9 / 16, '9:16'], [0, '화면에 맞춤']], (v) => { remember(); ratio = Number(v); fit(); moved(); }), pickOne('가로 크기', width, [[1280, '1280'], [1920, '1920'], [2560, '2560'], [3840, '3840']], (v) => { width = Number(v); })),
     ...photo()];
 }
 const graded = (k) => (v) => { E.look[k] = v; E.grade(); E.reset(); };
@@ -193,5 +427,21 @@ function draw() { drawRight(); drawBottom(); drawTree(); }
 
 $('find').oninput = drawTree;
 $('file').onchange = (e) => { if (e.target.files[0]) open(e.target.files[0]); e.target.value = ''; };
-$('mode-orbit').onclick = () => setMode('orbit'); $('mode-walk').onclick = () => { setMode('walk'); view.focus({ preventScroll: true }); }; $('render').onclick = handoff;
+for (const id of ['orbit','pan','walk']) $('mode-'+id).onclick = () => {
+  if (busy) return;
+  if (mode !== id) remember();
+  setMode(id); view.focus({ preventScroll:true });
+};
+$('stand').onclick = () => { if (!busy) chooseFloor(!picking); };
+$('level').onclick = level;
+$('homeView').onclick = () => { remember(); restoreView(initial); };
+$('undoView').onclick = undoView;
+$('settings').onclick=()=>{
+  if (busy) return;
+  const open=document.body.classList.toggle('advanced');
+  $('settings').setAttribute('aria-expanded',String(open));
+  if (!open && picking) chooseFloor(false);
+  fit();
+};
+$('render').onclick = () => handoff(); $('png').onclick = () => handoff(true);
 addEventListener('dragover', (e) => e.preventDefault()); addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (tab === 'ai' && renders[base] && f.type.startsWith('image/')) check(f); else open(f); });
