@@ -1,4 +1,6 @@
 body { max-width: 1280px; }
+.product-name { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 18px; }
+.product-name a { font-weight:600; font-size:.9rem; color:var(--graphite); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; }
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 48px; align-items: start; }
 .left { position: sticky; top: 16px; }

@@ -11,12 +11,13 @@ import pathlib
 import re
 import subprocess
 import tarfile
+import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 NAME = f"photoreal-prompt-maker-{VERSION}"
-DEV = ["test/*", "step03/*", "*.test.js", "smart/bench/*", "v2/benchmark/*", "smart/score-eyes.js", "mac/*", "scripts/pack.sh", "scripts/skp-web.sh", "scripts/release.py",
+DEV = ["scripts/cover-views.py", "scripts/cover-features.js", "scripts/train-covers.py", "HANDOFF.md", ".env.example", "docs/readme/*.js", "docs/readme/*.html", "scripts/portable.py", "test/*", "step03/*", "*.test.js", "smart/bench/*", "v2/benchmark/*", "smart/score-eyes.js", "mac/*", "scripts/pack.sh", "scripts/skp-web.sh", "scripts/release.py",
        "vercel.json", ".vercelignore", ".gitignore", ".gitattributes", "DEPLOY.md", "ARCHVIZ_RESEARCH.md", "PROMPT_ENGINE_V2.md", "PROJECT_AUDIT.md", "QUALITY_BENCHMARK.md",
        "DEVELOPMENT_ROADMAP.md", "docs/research.md", "*/REPORT.md", "*.command"]
 ONLY = {"macos": ["*.bat", "*.ps1"], "windows": ["*.sh", "*.swift"]}
@@ -25,6 +26,21 @@ BAD_NAME = re.compile(r"\.(skp|glb|env|key|pem)$|(^|/)(backup|dist|검증용|sam
 BAD_TEXT = re.compile(rb"/Users/[a-z]|sk-[A-Za-z0-9]{20}|AKIA[0-9A-Z]{16}")
 # 만든 사람의 메일 주소도 찾는다. 주소를 이 파일에 적지 않으려고 git 설정에서 읽는다
 EMAIL = subprocess.run(["git", "config", "user.email"], cwd=ROOT, capture_output=True, text=True).stdout.strip().encode()
+
+
+def preview_files():
+    # 작업 사본에서 시험용 ZIP을 만든다. 미추적 자료를 자동으로 포함하지 않는다.
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    names = set(tracked) - {""}
+    names.update(["smart/frame.js", "smart/review.js", "smart/covers.js", "smart/cover-net.js", "smart/providers.js", "studio/facts.js", "docs/빠른 시작.md"])
+    names.update(['smart/prompt/index.html', 'smart/prompt/studio.css', 'smart/prompt/compiler.mjs', 'smart/prompt/review.mjs', 'smart/prompt/app.mjs'])
+    names.update('smart/prompt/domains/' + k + '.mjs' for k in 'architecture edit product portrait video motion carousel ux web game research marketing cloud'.split())
+    for name in sorted(names):
+        f = ROOT / name
+        if not f.is_file() or f.is_symlink():
+            raise RuntimeError(name)
+        yield name, f.stat().st_mode, f.read_bytes()
+    yield "사진으로 시작.html", 0o644, (ROOT / "release/사진으로 시작.html").read_bytes()
 
 
 def files():
@@ -38,13 +54,22 @@ def files():
 def main():
     out = ROOT / "release"
     out.mkdir(exist_ok=True)
-    every = list(files())
+    if sys.argv[1:] == ["--preview"] and "-preview." in VERSION:
+        every = list(preview_files())
+    elif not sys.argv[1:]:
+        every = list(files())
+        if json.loads(next(data for name, _, data in every if name == "package.json"))["version"] != VERSION:
+            raise SystemExit("커밋과 현재 버전이 다릅니다. 미리보기는 --preview로 빌드하세요.")
+    else:
+        raise SystemExit("시험판에서만 --preview를 사용할 수 있습니다.")
     for os_name, skip in ONLY.items():
         path = out / f"{NAME}-{os_name}.zip"
         count = 0
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        with zipfile.ZipFile(path, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for name, mode, data in every:
-                if any(fnmatch.fnmatch(name, p) for p in DEV + skip):
+                if os_name == "macos" and name == "시작.command":
+                    pass
+                elif any(fnmatch.fnmatch(name, p) for p in DEV + skip):
                     continue
                 if BAD_NAME.search(name):
                     raise SystemExit(f"배포본에 넣으면 안 되는 파일: {name}")

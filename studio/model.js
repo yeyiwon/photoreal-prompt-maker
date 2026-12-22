@@ -3,12 +3,28 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export async function fromSkp(buffer) {
+export async function fromSkp(buffer, lowMemory = false) {
   const size = new DataView(buffer).getUint32(0, true); const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, size))); const body = 4 + size;
-  const textures = await Promise.all(head.textures.map(async (t) => {
+  async function decode(t) {
     const image = await createImageBitmap(new Blob([new Uint8Array(buffer, body + t.start, t.size)], { type: t.type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null); if (!image) return null;
     return Object.assign(new THREE.Texture(image), { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, needsUpdate: true, userData: { cutout: t.type === 'image/png' } });
-  }));
+  }
+  const textures = new Array(head.textures.length);
+  // 16GB에서는 모든 텍스처를 한꺼번에 Blob으로 복사하지 않는다.
+  let next = 0;
+  async function consume() {
+    while (next < textures.length) {
+      const i = next++;
+      textures[i] = await decode(head.textures[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: lowMemory ? Math.min(2, textures.length) : textures.length }, consume));
+  // skp.py는 좌표와 행렬 뒤에 압축 텍스처를 붙인다. 디코딩 후에는 앞부분만 필요하다.
+  if (lowMemory && head.textures.length && typeof buffer.transfer === 'function') {
+    const end = body + head.textures[0].start;
+    if (end === body + head.world + head.nodes.name.length * 64 && end < buffer.byteLength)
+      buffer = buffer.transfer(end);
+  }
   const materials = head.materials.map((m) => {
     const map = textures[m.texture] || null; const [r, g, b, a] = m.color; const x = new THREE.MeshStandardMaterial({ name: m.name, map, roughness: m.roughness, metalness: m.metalness, side: m.double ? THREE.DoubleSide : THREE.FrontSide, opacity: a, transparent: a < 0.99, alphaTest: map?.userData.cutout ? 0.4 : 0 });
     x.color.setRGB(r, g, b, THREE.SRGBColorSpace); if (a < 0.99) x.roughness = 0.05; return x;

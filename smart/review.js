@@ -102,6 +102,22 @@ const Review = (() => {
     ].filter(Boolean).join('\n\n');
   }
 
+  // Shelf labels alone (or an isolated patch of texture) do not establish printed content.
+  function hasBooks(evidence) {
+    return evidence?.some(e => e.sure && e.from === 'image' &&
+      /\b(books?|book covers?|magazines?)\b/i.test(e.text) &&
+      !/\b(no|without|possible|unknown|empty|not|cannot|uncertain)\b/i.test(e.text));
+  }
+  function coverNote(ids, lang) {
+    const names = lang === 'ko'
+      ? ['왼쪽 위','가운데 위','오른쪽 위','왼쪽 중간','정중앙','오른쪽 중간','왼쪽 아래','가운데 아래','오른쪽 아래']
+      : ['upper left','upper center','upper right','middle left','center','middle right','lower left','lower center','lower right'];
+    const zones = ids?.filter(i=>Number.isInteger(i) && i>=0 && i<9).slice(0,2).map(i=>names[i]);
+    if (!zones?.length) return '';
+    return lang === 'ko'
+      ? '특히 ' + zones.join(', ') + ' 영역에 이미 인쇄된 부분이 있다면 원본과 대조해 그대로 둔다. 빈 칸은 비워 둔다.'
+      : 'Double-check any existing print in the ' + zones.join(' and ') + ' against Image 1. Keep empty slots empty.';
+  }
   function compile(text, target, lang, camera, scope, context) {
     if (!Object.hasOwn(profiles, target)) throw Error('지원하지 않는 대상입니다.');
     const lock = Number.isFinite(camera?.fov) && camera.fov > 0 && camera.fov < 180
@@ -118,9 +134,10 @@ const Review = (() => {
       const ink = plan.paper ? (ko
         ? '인쇄된 부분은 편집 대상에서 제외한다. 선반 안쪽의 빛과 접촉 그림자만 바꾼다.'
         : 'Exclude printed faces from the edit. Change light and contact shadows on the shelf around them.') : '';
+      const note = plan.paper && hasBooks(context.evidence) ? coverNote(context.coverZones,lang) : '';
       const verify = ko ? '마지막으로 원본과 겹쳐 모서리나 표지 위치가 어긋났다면 원본에 맞춘다. 설명 없이 사진 한 장만 출력한다.'
         : 'Before returning one photo, overlay against Image 1 mentally and restore any shifted corners, cover images or shelf lines. No captions.';
-      return [profiles[target][lang], framing, limits, protect[lang], ink, photograph(plan,lang), verify].filter(Boolean).join('\n\n');
+      return [profiles[target][lang], framing, limits, protect[lang], ink, note, photograph(plan,lang), verify].filter(Boolean).join('\n\n');
     }
     const edit = photographic(text,lang,scope,context);
     text = edit.text;
@@ -187,6 +204,6 @@ const Review = (() => {
     }
     return n ? Math.round(sum/(3*n)) : null;
   }
-  return { compile, manualKo, changedText, localRepair, regionDelta };
+  return { compile, hasBooks, manualKo, changedText, localRepair, regionDelta };
 })();
 if (typeof module !== 'undefined') module.exports = Review;

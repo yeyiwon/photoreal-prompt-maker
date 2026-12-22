@@ -9,6 +9,10 @@
   let locks = [];
   let manualEdits = {};
   let revision = 0;
+  // 새 작업은 RAM과 무관하게 정밀 분석이다. 빠른 분석은 직접 선택한 경우만 사용한다.
+  let detailed = true;
+  const quick = () => ready?.quick && !detailed;
+  const needsWriter = () => !quick() || Boolean(request.trim());
   const STEPS = [['look', '이미지 보기'], ['intent', '요구 이해하기'], ['plan', '무엇을 지키고 바꿀지 추론하기'], ['write', '프롬프트 쓰기'], ['check', '모순과 빠진 조건 규칙으로 검사하기']];
 
   // 마지막 작업을 이 브라우저 안에만 두어, 새로 고치거나 다시 켜도 이어서 본다. 저장하지 못해도 작업은 계속된다
@@ -27,7 +31,23 @@
   }
   const canvas = (bitmap, w, h) => { const g = el('canvas', { width: w, height: h }).getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bitmap, 0, 0, w, h); return g; };
   const fit = (b, long) => { const k = Math.min(1, long / Math.max(b.width, b.height)); return [Math.max(1, Math.round(b.width * k)), Math.max(1, Math.round(b.height * k))]; };
-  const base64 = (c) => c.canvas.toDataURL('image/png').split(',')[1];
+  function sample(bitmap, w, h) {
+    const g = canvas(bitmap, w, h);
+    try { return g.getImageData(0, 0, w, h); }
+    finally { g.canvas.width = g.canvas.height = 0; }
+  }
+  // Keep only the user file and comparison pixels. Build the same opaque, 2000px
+  // source on demand. Ollama can crop it directly, without a PNG/base64 round trip.
+  async function sourceCanvas(file) {
+    const bitmap = await createImageBitmap(file);
+    try { return canvas(bitmap, ...fit(bitmap, 2000)); }
+    finally { bitmap.close(); }
+  }
+  const png = async file => base64(await sourceCanvas(file));
+  function base64(c) {
+    try { return c.canvas.toDataURL('image/png').split(',')[1]; }
+    finally { c.canvas.width = c.canvas.height = 0; }
+  }
   async function take(file, as, again, facts = null) {
     const version = ++revision;
     $('transferStatus').textContent = '';
@@ -39,7 +59,7 @@
     if (as === 'result') {
       if (!src) { b.close(); return; }
       if (Math.abs(b.width / b.height / (src.w / src.h) - 1) > 0.03) { b.close(); $('alert').textContent = '이미지 비율이 원본과 달라 자리를 맞춰 비교하지 못했습니다. 같은 비율로 다시 받아 주세요.'; return; }
-      const { width: w, height: h } = src.pixels; if (out) URL.revokeObjectURL(out.url); out = { file, signoff: {}, w: b.width, h: b.height, url: URL.createObjectURL(file), data: base64(canvas(b, ...fit(b, 2000))), pixels: canvas(b, w, h).getImageData(0, 0, w, h) };
+      const { width: w, height: h } = src.pixels; if (out) URL.revokeObjectURL(out.url); out = { file, signoff: {}, w: b.width, h: b.height, url: URL.createObjectURL(file), pixels: sample(b, w, h) };
       b.close();
       fixed = null;
       if (!again) { remark = ''; resetView(); }
@@ -59,8 +79,8 @@
       return;
     }
     job?.stop.abort(); [src, out].forEach((o) => o && URL.revokeObjectURL(o.url)); const [w, h] = fit(b, LONG);
-    locks = []; manualEdits = {}; remark = ''; resetView();
-    src = { file, facts, url: URL.createObjectURL(file), name: file.name || '붙여 넣은 이미지', w: b.width, h: b.height, data: base64(canvas(b, ...fit(b, 2000))), pixels: canvas(b, w, h).getImageData(0, 0, w, h), seen: null }; b.close(); out = null; got = null; fixed = null; spots = []; job = null; if (again) return; draw(); keep();
+    detailed = true; locks = []; manualEdits = {}; remark = ''; resetView();
+    src = { file, facts, url: URL.createObjectURL(file), name: file.name || '붙여 넣은 이미지', w: b.width, h: b.height, pixels: sample(b, w, h), seen: null }; b.close(); out = null; got = null; fixed = null; spots = []; job = null; if (again) return; draw(); keep();
   }
   async function transfer(action, item) {
     if (!item) return;
@@ -79,6 +99,15 @@
         : 'PNG를 만들지 못했습니다. 이미지 파일을 직접 첨부해 주세요.';
     }
   }
+  const studioLink = document.querySelector('a[href="prompt/"]');
+  if (studioLink) studioLink.onclick = async event => {
+    if (!src || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    try {
+      const key = await Handoff.put({file:src.file, facts:src.facts, request, prompt:$('prompt')?.value || ''});
+      location.assign('prompt/?from=' + encodeURIComponent(key));
+    } catch { $('alert').textContent = '작업을 옮길 공간이 부족합니다. 새 탭에서 Prompt Studio를 열어 주세요.'; }
+  };
   $('quickCopy').onclick = () => $('panel').querySelector('.go')?.click();
   $('copyFrame').onclick = () => transfer('copy', src);
   $('saveFrame').onclick = () => transfer('download', src);
@@ -89,24 +118,65 @@
   async function call(url, body, on) {
     const mine = { stop: new AbortController(), step: 'look', start: Date.now() }; job = mine; $('alert').textContent = ''; draw(); const tick = setInterval(() => { const t = $('clock'); if (t) t.textContent = `${Math.round((Date.now() - mine.start) / 1000)}초`; }, 1000);
     try {
-      const r = await fetch(url, { method: 'POST', body: JSON.stringify(await body), signal: mine.stop.signal }); if (!r.ok) throw new Error((await r.json()).problem || '추론을 시작하지 못했습니다.');
+      const response = fetch(url, { method: 'POST', body: JSON.stringify(await body), signal: mine.stop.signal });
+      body = null; // 긴 추론 중에 전송용 조각 배열을 붙잡지 않는다.
+      const r = await response;
+      if (!r.ok) throw new Error((await r.json()).problem || '추론을 시작하지 못했습니다.');
       const read = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = ''; let done = false;
-      for (;;) { const { value, done: end } = await read.read(); if (end) break; rest += value; const lines = rest.split('\n'); rest = lines.pop(); for (const l of lines) { const { type, data } = JSON.parse(l); if (type === 'error') throw new Error(data); if (type === 'done') done = true; if (job !== mine) return; on(type, data, mine); if (job === mine && type !== 'done') draw(); } }
+      for (;;) { const { value, done: end } = await read.read(); if (end) break; rest += value; const lines = rest.split('\n'); rest = lines.pop(); for (const l of lines) { const { type, data } = JSON.parse(l); if (type === 'error') throw new Error(data); if (type === 'warning' && job === mine) $('alert').textContent = data; if (type === 'done') done = true; if (job !== mine) return; on(type, data, mine); if (job === mine && type !== 'done') draw(); } }
       if (!done) throw new Error('추론이 중간에 끊겼습니다. 다시 시도해 주세요.');
     } catch (e) { if (!mine.stop.signal.aborted) $('alert').textContent = /[가-힣]/.test(e.message) ? e.message : '프로그램과 연결이 끊겼습니다. 다시 켜 주세요.'; } finally { clearInterval(tick); if (job === mine) { job = null; draw(); } }
   }
   // Apple 모델이 없는 컴퓨터(Windows 등)는 서버가 이미지를 열지 못해, 브라우저가 칸을 잘라(뒤집은 것까지) 보낸다. smart/eye.js가 받는다
   const CELLS = [0, 1].flatMap((r) => [0, 1, 2].map((c) => [c / 3, r / 2, 1 / 3, 0.5]));
   const wide = ([x, y, a, b]) => { const m = 0.03; const l = Math.max(0, x - m); const t = Math.max(0, y - m); return [l, t, Math.min(1, x + a + m) - l, Math.min(1, y + b + m) - t]; }; // smart/server.js의 wide와 같아야 한다
-  async function cut(data, boxes, flip) {
-    const b = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const one = ([x, y, w, h], m) => { const W = Math.max(1, Math.round(w * b.width)); const H = Math.max(1, Math.round(h * b.height)); const g = el('canvas', { width: W, height: H }).getContext('2d'); if (m) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(b, x * b.width, y * b.height, W, H, 0, 0, W, H); return g.canvas.toDataURL('image/jpeg', 0.92).split(',')[1]; };
-    const out = [...boxes.map((x) => one(x, false)), ...(flip ? boxes.map((x) => one(x, true)) : [])]; b.close(); return out;
+  async function overview(file) {
+    const bitmap = (await sourceCanvas(file)).canvas;
+    let g;
+    try {
+      const [w,h] = fit(bitmap, 896);
+      g = canvas(bitmap, w, h);
+      const encode = () => g.canvas.toDataURL('image/jpeg', .88).split(',')[1];
+      const front = encode();
+      g.translate(w, 0); g.scale(-1, 1);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+      g.drawImage(bitmap, 0, 0, w, h);
+      return [front, encode()];
+    } finally {
+      bitmap.width = bitmap.height = 0;
+      if (g) g.canvas.width = g.canvas.height = 0;
+    }
+  }
+  async function cut(file, boxes, flip) {
+    const b = (await sourceCanvas(file)).canvas;
+    // 조각별 임시 캔버스를 쌓지 않는다. 자르는 위치·크기·JPEG 품질은 동일하다.
+    const sheet = el('canvas');
+    const g = sheet.getContext('2d');
+    const one = ([x, y, w, h], mirror) => {
+      const W = Math.max(1, Math.round(w * b.width));
+      const H = Math.max(1, Math.round(h * b.height));
+      sheet.width = W; sheet.height = H;
+      if (mirror) { g.translate(W, 0); g.scale(-1, 1); }
+      g.drawImage(b, x*b.width, y*b.height, W, H, 0, 0, W, H);
+      return sheet.toDataURL('image/jpeg', 0.92).split(',')[1];
+    };
+    try {
+      const parts = boxes.map(box => one(box, false));
+      if (flip) for (const box of boxes) parts.push(one(box, true));
+      return parts;
+    } finally { sheet.width = sheet.height = b.width = b.height = 0; }
   }
   function think(said) {
-    const im = src; got = null; fixed = null; const body = { ...(im.seen ? { seen: im.seen } : { image: im.data }), w: im.w, h: im.h, facts: im.facts, request, said };
-    return call('/think', ready?.cut && !im.seen ? cut(im.data, [[0, 0, 1, 1], ...CELLS], true).then((cuts) => ({ ...body, cuts })) : body, (type, data, mine) => {
-      if (type === 'seen') im.seen = data; else if (type === 'stage' && data === 'think') mine.step = said ? 'plan' : 'intent'; else if (type === 'intent') mine.step = 'plan'; else if (type === 'plan') mine.step = 'write'; else if (type === 'write') mine.step = 'check'; else if (type === 'done' && im === src) { got = { ...data, request }; lang = 'en'; say('프롬프트를 다 썼습니다.'); }
+    const im = src; got = null; fixed = null;
+    const body = { w: im.w, h: im.h, facts: im.facts, request: request.trim(), said, detailed, quick: Boolean(quick()) };
+    async function input() {
+      if (im.seen && im.seen.visionId === ready?.visionId && Boolean(im.seen.see?.quick) === Boolean(quick())) return { ...body, seen: im.seen };
+      if (quick()) return { ...body, cuts: await overview(im.file) };
+      const cuts = ready?.cut ? await cut(im.file, [[0, 0, 1, 1], ...CELLS], true) : undefined;
+      return cuts ? { ...body, cuts } : { ...body, image: await png(im.file) };
+    }
+    return call('/think', input(), (type, data, mine) => {
+      if (type === 'seen') im.seen = data; else if (type === 'stage' && data === 'think') mine.step = said ? 'plan' : 'intent'; else if (type === 'intent') mine.step = 'plan'; else if (type === 'plan') mine.step = 'write'; else if (type === 'write') mine.step = 'check'; else if (type === 'done' && im === src) { got = { ...data, request: body.request }; lang = 'en'; say(data.reused ? '입력이 같아 이전 분석 결과를 사용했습니다.' : '프롬프트를 다 썼습니다.'); }
       if (type === 'seen' || type === 'done') keep();
     });
   }
@@ -116,9 +186,16 @@
         summary_ko: '선택한 위치로 만든 수정 지시문', why_ko: '영역 좌표와 직접 쓴 요청을 반영했습니다.' };
       which = 'partial'; draw(); keep(); return;
     }
-    const body = { before: src.data, after: out.data, spots: spots.filter((s) => s.on).map(({ kind, level, box, why }) => ({ kind, level, box, why })), request: remark, base: got ? compiled(got.prompt, 'en') : '' };
+    const body = { spots: spots.filter((s) => s.on).map(({ kind, level, box, why }) => ({ kind, level, box, why })), request: remark, base: got ? compiled(got.prompt, 'en') : '' };
     const boxes = body.spots.slice(0, 6).filter((s) => Array.isArray(s.box) && s.box.length === 4 && s.box.every(Number.isFinite)).map((s) => wide(s.box)); // 서버가 고르는 순서와 같게
-    return call('/fix', ready?.cut && boxes.length ? Promise.all([cut(src.data, boxes), cut(out.data, boxes)]).then(([b, a]) => ({ ...body, cuts: { before: b, after: a } })) : body, (type, data, mine) => { if (type === 'stage') mine.step = data === 'look' ? 'look' : 'plan'; else if (type === 'done') { fixed = data; which = data.advice; say('수정 글을 다 썼습니다.'); keep(); } });
+    async function input(original, result) {
+      if (!ready?.cut) return { ...body, before: await png(original.file), after: await png(result.file) };
+      if (!boxes.length) return body;
+      const before = await cut(original.file, boxes);
+      const after = await cut(result.file, boxes);
+      return { ...body, cuts: { before, after } };
+    }
+    return call('/fix', input(src, out), (type, data, mine) => { if (type === 'stage') mine.step = data === 'look' ? 'look' : 'plan'; else if (type === 'done') { fixed = data; which = data.advice; say('수정 글을 다 썼습니다.'); keep(); } });
   };
   function defaultPhoto() {
     return !!got && got.request === '' && got.plan?.wishes?.length === 0 && got.plan.scope === 'the whole picture';
@@ -132,15 +209,17 @@
   const fold = (title, ...kids) => el('details', {}, el('summary', { textContent: title }), ...kids);
   const PLACE = { left: '왼쪽', right: '오른쪽', upper: '위', top: '위', lower: '아래', bottom: '아래', frame: '이미지 전체' }; const place = (en) => Object.keys(PLACE).filter((w) => en.includes(w)).map((w) => PLACE[w]).join(' ') || '가운데';
   const eun = (w) => { const c = w.trim().slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '은' : '는'; }; // 받침 있으면 ‘은’
-  const progress = (steps) => { const at = steps.findIndex(([id]) => id === job.step); return [el('ol', { className: 'steps' }, ...steps.map(([, t], i) => el('li', { className: i === at ? 'on' : '' }, el('i', { textContent: i < at ? '✓' : i === at ? '•' : '' }), t, i === at ? el('small', { id: 'clock', textContent: `${Math.round((Date.now() - job.start) / 1000)}초` }) : null))), el('p', { className: 'hint', textContent: `이 컴퓨터의 AI가 생각합니다.${lang === 'ko' && got ? '' : ' 처음 올린 이미지는 1분 남짓, 요구만 바꾸면 30초~1분쯤 걸립니다.'}` }), button('그만두기', () => { job.stop.abort(); job = null; draw(); }, 'text')]; };
+  const progress = (steps) => { const at = steps.findIndex(([id]) => id === job.step); return [el('ol', { className: 'steps' }, ...steps.map(([, t], i) => el('li', { className: i === at ? 'on' : '' }, el('i', { textContent: i < at ? '✓' : i === at ? '•' : '' }), t, i === at ? el('small', { id: 'clock', textContent: `${Math.round((Date.now() - job.start) / 1000)}초` }) : null))), el('p', { className: 'hint', textContent: `이 컴퓨터의 AI가 생각합니다.${lang === 'ko' && got ? '' : ' 같은 이미지에서 요청만 바꾸면 분석한 내용을 재사용합니다.'}` }), button('그만두기', () => { job.stop.abort(); job = null; draw(); }, 'text')]; };
 
   function compiled(text, language) {
     const auto = mode === 'auto';
     const plain = auto
       ? defaultPhoto()
       : hand.light === 'soft' && !hand.window && !hand.exposure && !hand.reflection;
+    const coverZones = auto && plain && Review.hasBooks(got?.evidence)
+      ? (src.coverZones ??= Covers.predict(src.pixels, CoverNet)) : undefined;
     const prompt = Review.compile(text, target, language, src.facts?.camera, auto ? got?.plan?.scope : undefined,
-      { plain, evidence: auto ? got?.evidence : [], facts: src.facts });
+      { plain, coverZones, evidence: auto ? got?.evidence : [], facts: src.facts });
     if (!locks.length) return prompt;
     const prefix = language === 'ko' ? '보존 영역 (왼쪽 위 기준 x, y, 폭, 높이)' : 'Keep these regions intact (x, y, width, height from top left)';
     return [prompt, prefix, ...locks.map(box => box.map(v => Math.round(v * 1000) / 10 + '%').join(', '))].join('\n');
@@ -150,18 +229,21 @@
     const { plan: p } = got;
     const asks = p.conflicts.map((c) => ({ c, at: [c.wish_a, c.wish_b].map((n) => n - 1).find((i) => p.wishes[i].decision === 'ask') })).filter((x) => x.at !== undefined);
     const answer = (i, yes) => think({ purpose_ko: p.purpose_ko, scope: p.scope, vague: p.vague, wishes: p.wishes.map((w, n) => (n === i ? { ...w, decision: yes ? 'apply' : 'drop' } : w)) });
-    const found = got.rounds.flatMap((r, i) => r.map((x) => [x.ko, `${i + 1}차 ${x.by === 'ai' ? 'AI 검토' : '규칙 검사'}${x.quote ? `: ${x.quote}` : ''}`])); const sec = got.log.reduce((t, l) => t + l.seconds, 0);
-    return [el('p', { className: 'say', textContent: 'AI 추론 · ' + p.scene_ko }),
+    const found = (got.rounds || []).flatMap((r, i) => r.map((x) => [x.ko, `${i + 1}차 ${x.by === 'ai' ? 'AI 검토' : '규칙 검사'}${x.quote ? `: ${x.quote}` : ''}`])); const sec = (got.log || []).reduce((t, l) => t + l.seconds, 0);
+    return [el('p', { className: 'say', textContent: got.quick ? '빠른 분석 · 원본과 좌우 반전본 대조' : (got.reused ? '같은 입력 · 이전 추론 재사용 · ' : 'AI 추론 · ') + p.scene_ko }),
       ...asks.map(({ c, at }) => el('div', { className: 'ask' }, el('p', { textContent: c.question_ko }), el('p', { className: 'hint', textContent: `‘${p.wishes[at].said}’${eun(p.wishes[at].said)} 답을 받을 때까지 프롬프트에 넣지 않았습니다.` }), el('div', { className: 'row' }, button('원본대로 두기', () => answer(at, false)), button('요청대로 바꾸기', () => answer(at, true))))),
       pick('프롬프트 언어', lang, [['en', '영어', () => { lang = 'en'; draw(); keep(); }], ['ko', '한국어', translate]]), el('textarea', { id: 'prompt', lang, spellcheck: false, ariaLabel: '프롬프트. 직접 고칠 수 있습니다', value: got.edit?.[key] ?? compiled((lang === 'ko' ? got.korean : got.prompt) || got.prompt, lang), oninput: (e) => { (got.edit ??= {})[key] = e.target.value; $('revert').hidden = false; later(); } }), copier(), button('고친 글 되돌리기', () => { delete got.edit[key]; draw(); keep(); }, 'text', { id: 'revert', hidden: !got.edit?.[key] }),
       el('p', { className: 'hint', textContent: '원본을 함께 첨부하고 편집 후 구도와 글자를 대조하세요.' }),
       el('div', {}, el('h2', { textContent: '결과 이미지가 나왔나요?' }), el('label', { className: 'choice add' }, el('input', { type: 'file', className: 'sr', id: 'result', accept: 'image/png,image/jpeg,image/webp', onchange: (e) => e.target.files[0] && take(e.target.files[0], 'result') }), '결과 올려서 고치기')),
+      got.quick ? fold('분석 근거',
+        el('p', { className: 'hint', textContent: '두 화면에서 일치한 항목과 3D 측정값으로 작성했습니다. 작은 글자와 표지는 직접 확인하세요.' }),
+        group('공통 관찰과 측정값', got.evidence.filter(e => e.sure).map(e => [e.text, e.where]))) :
       fold('이렇게 판단했습니다', group('이미지에서 추정한 내용', [['공간', 'place'], ['구도', 'camera'], ['배치', 'layout'], ['광원', 'light']].map(([a,b]) => [a, src.seen?.see?.whole?.[b] || '확인 불가'])), el('p', { textContent: p.strategy_ko }),
         group('요구사항', p.wishes.map((w) => [w.said, { apply: got.wishes.find((x) => x.said === w.said)?.done === false ? '반영을 확인하지 못했습니다. 글을 읽어 주세요.' : '반영함', keep: '보존 조건으로 지킴', ask: '답을 기다림', drop: '넣지 않음' }[w.decision]])),
         group('꼭 지킬 것', [...[...p.structure, ...p.things].map((x) => [x.what_ko, x.why_ko])]), group('사실감을 높일 곳', [...p.surfaces, ...p.light].map((x) => [x.what_ko, x.why_ko])),
         group('나오기 쉬운 실수', p.risks.map((x) => [x.what_ko, x.why_ko])), group('확실하지 않은 것', p.unsure.map((x) => [x.what_ko, x.why_ko || '직접 확인해 주세요.'])), 
         fold('자세한 기록', group('3D 이름·태그로 추정', got.evidence.filter(e => e.from === 'label').map(e => [e.text, e.where])), group('이미지 관찰 후보', got.evidence.filter(e => !e.from || e.from === 'image').map((e) => [e.text, e.sure ? '관찰 근거 있음 · 확인 필요' : '확인이 부족해 단정하지 않음'])), group('검토에서 고친 것', [...found, ...got.patched.map((t) => [t, '끝까지 남아 규칙으로 처리함'])]),
-        el('p', { className: 'hint', textContent: `${got.log[0].model}로 ${got.log.length}번 추론, ${Math.round(sec)}초` }), button('추론 기록 저장', () => save('추론-기록.json', got), 'text'))),
+        el('p', { className: 'hint', textContent: (got.reused ? '최초 실행 · ' : '') + `${got.log[0].model}로 ${got.log.length}번 추론, ${Math.round(sec)}초` }), button('추론 기록 저장', () => save('추론-기록.json', got), 'text'))),
       button('요구를 바꿔 다시 쓰기', () => { got = null; draw(); keep(); }, 'text')];
   }
   function canApprove() {
@@ -214,6 +296,32 @@
       el('textarea', { id: 'prompt', lang, ariaLabel: '편집 가능한 프롬프트', value: manualEdits[key] ?? compiled(text, lang), oninput: e => { manualEdits[key] = e.target.value; later(); } }),
       copier(), el('label', { className: 'choice add' }, el('input', { id: 'result', type: 'file', className: 'sr', accept: 'image/*', onchange: e => e.target.files[0] && take(e.target.files[0], 'result') }), '결과 이미지 비교')];
   }
+  function requestPanel() {
+    const selector = ready?.quick ? pick('이미지 분석', detailed ? 'full' : 'quick', [
+      ['full', '정밀 분석', () => { detailed = true; draw(); }],
+      ['quick', '빠른 분석', () => { detailed = false; draw(); }],
+    ]) : null;
+    const missing = ready && (ready.eye || ready.mind);
+    const warning = missing ? el('div', { className: 'ask' },
+      el('p', { textContent: missing }),
+      el('div', { className: 'row' }, ready.web ? null : button('다시 확인', check0),
+        button('직접 설정으로 하기', () => { mode = 'hand'; draw(); keep(); }))) : null;
+    const go = button('프롬프트 만들기', () => think(), 'go', { id: 'go' });
+    function refresh() {
+      const blocked = ready && (ready.eye || (needsWriter() && ready.mind));
+      go.disabled = !src || !ready || Boolean(blocked);
+      if (warning) warning.hidden = !blocked;
+    }
+    const input = el('textarea', { id: 'request', value: request, maxLength: 2000,
+      placeholder: '예: 해질녘처럼 따뜻하게. 책장은 절대 바꾸지 마.',
+      oninput: e => { request = e.target.value; refresh(); later(); } });
+    const hint = quick() ? '비워 두면 이미지 AI만 사용합니다. 요청을 적으면 글쓰기 AI가 이어서 처리합니다.'
+      : ready?.quick ? '작은 물체와 글자까지 구역별로 확인합니다. 메모리를 아끼기 위해 이미지 분석과 글쓰기를 차례로 실행합니다.'
+      : '평소 말하듯 적으세요. 비워 두면 원본을 그대로 지키며 사진처럼 만듭니다.';
+    refresh();
+    return [selector, el('label', {}, el('h2', { textContent: '어떤 사진이면 좋을까요?' }), input),
+      el('p', { className: 'hint', textContent: hint }), warning, go];
+  }
   function draw() {
     $('dimensions').textContent = src ? '원본 ' + src.w + ' × ' + src.h : '';
     $('copyFrame').textContent = out ? '원본 복사' : '사진 복사';
@@ -224,12 +332,12 @@
     document.querySelectorAll('#mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode))); $('start').hidden = Boolean(src); $('from3d').hidden = Boolean(src); $('work').hidden = !src;
     if (src && $('before').src !== src.url) $('before').src = src.url; const both = Boolean(out); $('after').hidden = !both; $('slide').hidden = !both; if (both && $('after').src !== out.url) $('after').src = out.url;
     $('boxes').replaceChildren(...(both && spots && !fixed ? spots.map((s, i) => { const b = button('', () => { s.on = !s.on; delete out.signoff.at; draw(); keep(); }, '', { ariaLabel: `${i + 1}번 자리` }); b.setAttribute('aria-pressed', String(s.on)); b.style.cssText = `left:${s.box[0] * 100}%;top:${s.box[1] * 100}%;width:${s.box[2] * 100}%;height:${s.box[3] * 100}%`; b.append(el('span', { textContent: i + 1 })); return b; }) : []));
-    const off = ready && (ready.eye || ready.mind); const warn = off ? el('div', { className: 'ask' }, el('p', { textContent: `지금은 AI 추론을 쓸 수 없습니다. ${off}` }), el('div', { className: 'row' }, ready.web ? null : button('다시 확인', check0), button('직접 설정으로 하기', () => { mode = 'hand'; draw(); keep(); }))) : null; const focus = document.activeElement?.id;
+    const focus = document.activeElement?.id;
     let kids;
     if (out && !job) kids = check();
     else if (mode === 'hand' && !job) kids = src ? manual() : [el('p', { textContent: '이미지를 올리면 빛과 창의 방향을 골라 글을 받을 수 있습니다.' })];
-    else if (job) kids = progress(lang === 'ko' && got ? [['look', '한국어로 옮기기']] : out ? [['look', '고른 자리 보기'], ['plan', '무엇이 달라졌는지 판단하고 수정 글 쓰기']] : STEPS); else if (out) kids = check(); else if (got) kids = result();
-    else kids = [warn, el('label', {}, el('h2', { textContent: '어떤 사진이면 좋을까요?' }), el('textarea', { id: 'request', value: request, maxLength: 2000, placeholder: '예: 해질녘처럼 따뜻하게. 책장은 절대 바꾸지 마.', oninput: (e) => { request = e.target.value; later(); } })), el('p', { className: 'hint', textContent: '평소 말하듯 적으세요. 비워 두면 원본을 그대로 지키며 사진처럼 만듭니다.' }), button('프롬프트 만들기', () => think(), 'go', { id: 'go', disabled: !src || Boolean(off) })].filter(Boolean);
+    else if (job) kids = progress(lang === 'ko' && got ? [['look', '한국어로 옮기기']] : out ? [['look', '고른 자리 보기'], ['plan', '무엇이 달라졌는지 판단하고 수정 글 쓰기']] : quick() && !needsWriter() ? [['look', '원본과 좌우 반전본 분석하기']] : STEPS); else if (out) kids = check(); else if (got) kids = result();
+    else kids = requestPanel();
     $('target').value = target;
     for (const b of $('mode').querySelectorAll('button')) b.disabled = Boolean(job || out);
     $('target').disabled = Boolean(job || out);
@@ -333,8 +441,8 @@
     try {
       pair.ocr = '글자를 대조하고 있습니다'; draw();
       const cached = src.seen?.see?.texts;
-      const before = cached?.some(t => t.box?.[2] < 1) ? cached : await read(src.data);
-      const after = await read(pair.data);
+      const before = cached?.some(t => t.box?.[2] < 1) ? cached : await read(await png(src.file));
+      const after = await read(await png(pair.file));
       if (pair !== out || fixed || job) return;
       const missing = Review.changedText(before, after);
       pair.ocr = before.length ? '원본 글자 ' + before.length + '곳 중 재확인 ' + missing.length + '곳' : '읽힌 글자 없음 · 직접 대조 필요';

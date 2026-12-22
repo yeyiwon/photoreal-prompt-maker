@@ -18,7 +18,7 @@ function Ask($t) { if ($Check) { return $false }; return (Read-Host "  $t (y/N)"
 function Has($c) { return [bool](Get-Command $c -ErrorAction SilentlyContinue) }
 # 방금 설치한 프로그램을 이 창에서 바로 찾도록 PATH를 다시 읽는다
 function Refresh { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') }
-function Models { try { return (Invoke-RestMethod "$Ollama/api/tags" -TimeoutSec 3).models | ForEach-Object { $_.name } } catch { return $null } }
+function Models { try { return ,@((Invoke-RestMethod "$Ollama/api/tags" -TimeoutSec 3).models | ForEach-Object { $_.name }) } catch { return $null } }
 function Done($msg) { Write-Host ''; Write-Host $msg -ForegroundColor Yellow; exit 1 }
 
 Write-Host '실사화 프롬프트 제작기 준비 상태를 확인합니다.'
@@ -30,6 +30,9 @@ if ($major -lt 22 -and (Has winget) -and (Ask 'Node.js(무료, 약 30MB)가 없�
   if (Has node) { $major = [int](node -p "process.versions.node.split('.')[0]") }
 }
 if ($major -ge 22) { Ok "Node.js $(node -v)" } else { Bad 'Node.js 22 이상이 필요합니다. https://nodejs.org 에서 LTS 버전을 설치한 뒤 다시 실행해 주세요.'; Done '준비가 끝나지 않았습니다.' }
+
+$lowMemory = (node -p "require('./smart/providers.js').lowMemory") -eq 'true'
+if ($lowMemory) { Ok '메모리 절약 모드입니다. 정밀 분석은 이미지 AI와 글쓰기 AI를 차례로 실행합니다.' }
 
 # 2. Ollama: 이 컴퓨터 안에서 AI 모델을 돌린다(무료, 가입 없음)
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
@@ -43,7 +46,11 @@ else { Opt 'Ollama가 없습니다. AI 자동 생성을 쓰려면 https://ollama
 # 3. AI 모델: 글을 쓰는 모델과, Apple 모델 대신 이미지를 보는 비전 모델
 if ($null -ne $names) {
   Write-Host '  AI 자동 생성에 쓰는 모델입니다. 받지 않아도 기본 기능은 쓸 수 있습니다.'
-  foreach ($m in @{ n = $Think; s = '약 5GB' }, @{ n = $Eye; s = '약 6GB' }) {
+  $models = @(@{ n = $Eye; s = '약 6GB' }, @{ n = $Think; s = '약 5GB' })
+  foreach ($m in $models) {
+    if ($lowMemory -and ($m.n -eq $Think) -and ($names -notcontains $Think)) {
+      Write-Host '  기본 정밀 분석에는 다음 글쓰기 AI가 필요합니다. 이미 설치한 모델은 다시 받지 않습니다.'
+    }
     $name = $m.n; $size = $m.s
     if (($names -contains $name) -or ($names -contains "$name`:latest")) { Ok "AI 모델 $name" }
     elseif (Ask "AI 모델 $name 이 없습니다. 지금 받을까요? ($size, 한 번만)") { ollama pull $name; if ($LASTEXITCODE -eq 0) { Ok "AI 모델 $name" } else { Opt "$name 을 받지 못했습니다. 인터넷 연결을 확인하고 다시 실행해 주세요." } }
@@ -56,7 +63,7 @@ Ok 'SketchUp 파일은 브라우저 안에서 읽습니다.'
 
 Write-Host ''
 if ($script:fail) { Done '준비가 끝나지 않았습니다. 위의 [필요] 항목을 해결한 뒤 다시 실행해 주세요.' }
-if ($script:noai) { Write-Host 'AI 없이 기본 모드로 씁니다: 3D 구도 고르기, 캡처, 직접 설정 프롬프트, 복사. AI 자동 생성은 위 [선택] 항목을 마치면 쓸 수 있습니다.' -ForegroundColor Cyan }
+if ($script:noai) { Write-Host '일부 AI 기능이 준비되지 않았습니다. 직접 설정은 바로 쓸 수 있습니다. 필요한 모델은 나중에 start.bat에서 받을 수 있습니다.' -ForegroundColor Cyan }
 if (-not $Start) { Write-Host '준비가 끝났습니다. start.bat을 두 번 눌러 실행하세요.' -ForegroundColor Green; exit 0 }
 
 Write-Host '브라우저가 열립니다. 이 창을 닫거나 Ctrl+C를 누르면 프로그램이 끝납니다.' -ForegroundColor Green

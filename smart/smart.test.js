@@ -2,6 +2,8 @@
 const test = require('node:test'); const assert = require('node:assert/strict'); const http = require('node:http');
 let reply = () => ({}); const asked = [];
 const fake = http.createServer((req, res) => { if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'qwen3:8b' }] })); let b = ''; req.on('data', (d) => { b += d; }); return req.on('end', () => { const q = JSON.parse(b); asked.push(q); const a = reply(q, Object.keys(q.format.properties)); if (a === null) { res.statusCode = 500; return res.end('{"error":"model crashed"}'); } return res.end(JSON.stringify({ model: 'fake', message: { content: typeof a === 'string' ? a : JSON.stringify(a), thinking: 't' }, eval_count: 1, prompt_eval_count: 1, total_duration: 1e9 })); }); });
+// 기존 정밀 분석용 모의 서버. 저메모리 경로는 test/memory.test.js에서 검증한다.
+process.env.PHOTOREAL_MEMORY = 'normal';
 let T; let S;
 test.before(async () => { await new Promise((r) => { fake.listen(0, '127.0.0.1', r); }); process.env.OLLAMA_URL = `http://127.0.0.1:${fake.address().port}`; T = require('./think.js'); S = require('./server.js'); await new Promise((r) => { S.server.listen(0, '127.0.0.1', r); }); });
 test.after(() => { fake.close(); fake.closeAllConnections(); S.server.close(); S.server.closeAllConnections(); });

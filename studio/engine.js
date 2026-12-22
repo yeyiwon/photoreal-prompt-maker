@@ -22,7 +22,8 @@ export function kelvin(k) {
 const radical = (n, base) => { let r = 0; let f = 1 / base; while (n) { r += f * (n % base); n = Math.floor(n / base); f /= base; } return r; }; // 고르게 퍼지는 수열
 const VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
-export function engine(canvas) {
+export function engine(canvas, lowMemory = false) {
+  // 해상도, 안티앨리어싱, 누적 횟수는 모든 메모리 환경에서 동일하다.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.autoClear = true;
   const floats = renderer.extensions.has('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType;
@@ -50,7 +51,14 @@ export function engine(canvas) {
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.autoClear = target === null; renderer.render(quad, flat); renderer.autoClear = true; };
   const targets = (w, h) => ({ w, h, n: 0, one: new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }), ...Object.fromEntries(['sum', 'ao', 'geo'].map((k) => [k, new THREE.WebGLRenderTarget(w, h, { type: k === 'ao' ? THREE.HalfFloatType : floats, depthBuffer: k === 'geo', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })])) });
   const drop = (t) => { for (const k of ['one', 'sum', 'ao', 'geo']) t[k].dispose(); };
-  let live = targets(2, 2);
+  // 완성된 화면은 브라우저가 보관한다. 누적 버퍼는 다음 움직임에서 다시 만든다.
+  let live = null, pw = 0, ph = 0, complete = false, idleTimer, capturing = false;
+  function releasePreview() {
+    clearTimeout(idleTimer);
+    if (!live) return;
+    drop(live);
+    live = null;
+  }
 
   const toSun = (az = look.azimuth, al = look.altitude) => new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - al), THREE.MathUtils.degToRad(180 - az)); // 방위각은 북쪽(-Z)에서 시계 방향
   const ball = new THREE.Sphere(new THREE.Vector3(), 10);
@@ -81,7 +89,11 @@ export function engine(canvas) {
     dots.geometry.dispose(); dots.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(look.lamps.flatMap((o) => o.at), 3)); dots.visible = look.lamps.length > 0;
   }
   function grade() { const a = kelvin(6500); const b = kelvin(look.white); finish.uniforms.gain.value.set(a.r / b.r, a.g / b.g, a.b / b.b); renderer.toneMapping = TONES[look.tone][1]; renderer.toneMappingExposure = 2 ** look.exposure; finish.uniforms.corner.value = look.corner; }
-  const reset = () => { live.n = 0; };
+  const reset = () => {
+    clearTimeout(idleTimer);
+    complete = false;
+    if (live) live.n = 0;
+  };
 
   function sample(t, cam) {
     const n = t.n; aim(n); if (n) cam.setViewOffset(t.w, t.h, radical(n, 2) - 0.5, radical(n, 3) - 0.5, t.w, t.h); renderer.setRenderTarget(t.one); renderer.render(scene, cam); mean.uniforms.t.value = t.one.texture; mean.uniforms.a.value = 1 / (n + 1); draw(mean, t.sum);
@@ -89,14 +101,36 @@ export function engine(canvas) {
     cam.clearViewOffset(); t.n++;
   }
   const show = (t, marked) => { finish.uniforms.t.value = t.sum.texture; finish.uniforms.ao.value = t.ao.texture; draw(finish, null); if (marked) { renderer.autoClear = false; renderer.render(marks, camera); renderer.autoClear = true; } };
-  function frame() { if (live.n >= SAMPLES) return false; sample(live, camera); show(live, true); return true; } // 멈춰 있으면 점점 또렷해진다
-  function size(w, h, ratio) { const pw = Math.max(2, Math.round(w * ratio)); const ph = Math.max(2, Math.round(h * ratio)); camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setPixelRatio(1); renderer.setSize(pw, ph, false); drop(live); live = targets(pw, ph); }
-  async function still(w, h, progress = () => {}) { // 지금 화면의 카메라 그대로 큰 이미지로
+  function frame() {
+    if (complete || capturing || document.hidden) return false;
+    live ??= targets(pw, ph);
+    sample(live, camera);
+    show(live, true);
+    if (live.n >= SAMPLES) {
+      complete = true;
+      if (lowMemory) idleTimer = setTimeout(releasePreview, 2000);
+    }
+    return true;
+  }
+  function size(w, h, ratio) {
+    const x = Math.max(2, Math.round(w * ratio));
+    const y = Math.max(2, Math.round(h * ratio));
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    reset();
+    if (pw === x && ph === y) return;
+    releasePreview();
+    pw = x; ph = y;
+    renderer.setSize(pw, ph, false);
+  }
+  async function still(w, h, progress = () => {}) {
+    if (capturing) throw Error('진행 중인 캡처가 끝날 때까지 기다려 주세요.');
+    if (lowMemory) releasePreview();
     const t = targets(w, h); const cam = camera.clone(); cam.aspect = w / h; cam.updateProjectionMatrix(); const old = renderer.getSize(new THREE.Vector2());
+    capturing = true;
     try {
       for (let i = 0; i < SAMPLES; i++) { sample(t, cam); if (i % 4 === 3) { progress((i + 1) / SAMPLES); await new Promise((ok) => { setTimeout(ok); }); } }
       renderer.setSize(w, h, false); show(t); const blob = await new Promise((ok) => { canvas.toBlob(ok, 'image/png'); }); if (!blob) throw new Error('이미지를 만들지 못했습니다. 더 작은 크기로 시도해 주세요.'); return blob;
-    } finally { drop(t); renderer.setSize(old.x, old.y, false); reset(); }
+    } finally { capturing = false; drop(t); renderer.setSize(old.x, old.y, false); reset(); }
   }
 
   /* ── 재는 그림: 물체 번호, 거리, 면의 방향 ── */
@@ -121,6 +155,10 @@ export function engine(canvas) {
     model.draws.forEach((d) => { d.material = model.materials[d.userData.material]; }); scene.background = bg; renderer.shadowMap.needsUpdate = shadow;
   }
   function measure(cam, w, h, which) { const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const out = new Float32Array(w * h * 4); probing(which, () => { renderer.setRenderTarget(t); renderer.render(scene, cam); renderer.readRenderTargetPixels(t, 0, 0, w, h, out); }); renderer.setRenderTarget(null); t.dispose(); return out; }
+  function ids(from, w, h) {
+    const c = from.clone(); c.aspect = w / h; c.updateProjectionMatrix();
+    return measure(c, w, h, 0);
+  }
   function maps(from, w, h) { const c = from.clone(); c.aspect = w / h; c.updateProjectionMatrix(); return { ids: measure(c, w, h, 0), normals: measure(c, w, h, 1), view: c.matrixWorldInverse.clone() }; } // 줄은 아래에서 위로 쌓인다
   function pick(x, y) { // 화면의 한 점(0~1)에 있는 물체와 자리
     if (!model) return null; const c = camera.clone(); c.setViewOffset(1000, 1000, x * 1000 - 0.5, y * 1000 - 0.5, 1, 1); const [id, z] = measure(c, 1, 1, 0); if (!id) return null; const n = measure(c, 1, 1, 1);
@@ -131,7 +169,9 @@ export function engine(canvas) {
   function floor(from) { if (!model) return null; down.position.copy(from); down.up.set(0, 0, -1); down.lookAt(from.x, from.y - 1, from.z); down.updateMatrixWorld(); const [id, z] = measure(down, 1, 1, 0); return id ? z : null; }
 
   function set(next) {
-    if (model) { scene.remove(model.group); model.draws.forEach((d) => { d.dispose(); d.geometry.dispose(); }); model.materials.forEach((m) => { m.map?.dispose(); m.dispose(); }); probes.forEach((m) => m.dispose()); }
+    if (model) { scene.remove(model.group); model.draws.forEach((d) => { d.dispose(); d.geometry.dispose(); }); const maps = new Set(model.materials.map(m => m.map).filter(Boolean));
+      for (const map of maps) { map.dispose(); map.image?.close?.(); }
+      model.materials.forEach(m => m.dispose()); probes.forEach((m) => m.dispose()); }
     model = next; probes = next.materials.map(probeOf); scene.add(next.group); frameBox.visible = false; next.box.getBoundingSphere(ball); const r = ball.radius; camera.far = Math.max(200, r * 12); camera.near = Math.min(0.1, r / 100); camera.updateProjectionMatrix(); light();
   }
   async function environment(file) { // HDRI 파일(.hdr, .exr). 없으면 계산한 하늘을 쓴다
@@ -139,5 +179,5 @@ export function engine(canvas) {
     const t = new THREE.DataTexture(data.data, data.width, data.height, data.format || THREE.RGBAFormat, data.type, THREE.EquirectangularReflectionMapping, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, THREE.LinearFilter, THREE.LinearFilter); t.flipY = data.flipY; t.needsUpdate = true; hdri?.dispose(); hdri = t; light();
   }
   const mark = (box) => { frameBox.visible = Boolean(box); if (box) frameBox.box.copy(box); reset(); };
-  return { renderer, scene, camera, look, mark, light, grade, reset, frame, size, still, maps, pick, floor, above, set, environment, get samples() { return [live.n, SAMPLES]; }, get model() { return model; } };
+  return { renderer, scene, camera, look, mark, light, grade, reset, frame, size, still, maps, ids, pick, floor, above, set, environment, releasePreview, get samples() { return [complete ? SAMPLES : (live?.n || 0), SAMPLES]; }, get model() { return model; } };
 }

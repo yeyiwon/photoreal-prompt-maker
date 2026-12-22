@@ -60,3 +60,28 @@ test('웹용 읽기 코드 묶음이 지금 소스와 같다 (다르면 scripts/
   assert.ok(list.includes('studio/skp.py') && list.includes('skp/read.py')); assert.ok(!list.some((f) => /\.(so|dylib|pyc)$/.test(f)), 'Mac용 컴파일 파일이 들어가면 Pyodide에서 실패한다');
   for (const f of list) assert.ok(spawnSync('unzip', ['-p', zip, f]).stdout.equals(fs.readFileSync(path.join(ROOT, f))), `${f}가 묶음과 다름`);
 });
+
+test('저메모리 SKP 로딩은 원본 텍스처 크기와 순서를 유지하고 압축 데이터만 반환한다', async () => {
+  const { fromSkp } = await import(url('model.js'));
+  const saved = globalThis.createImageBitmap;
+  let active=0, peak=0;
+  globalThis.createImageBitmap=async blob=>{
+    peak=Math.max(++active,peak);
+    await new Promise(resolve=>setTimeout(resolve,3));
+    active--;
+    return {width:blob.size,height:512};
+  };
+  try {
+    const textures=Array.from({length:7},(_,i)=>({start:64+20*i,size:10+i,type:'image/png'}));
+    const header={nodes:{name:['root']},world:0,meshes:[],textures,info:{lostTextures:[]},
+      materials:textures.map((_,texture)=>({texture,color:[1,1,1,1]}))};
+    const data=Buffer.from(JSON.stringify(header));
+    const length=Math.ceil(data.length/4)*4;
+    const bytes=Buffer.alloc(length+4+64+20*textures.length,32);
+    bytes.writeUInt32LE(length); data.copy(bytes,4);
+    const model=await fromSkp(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),true);
+    assert.equal(peak,2);
+    assert.deepEqual(model.materials.map(m=>m.map.image.width),textures.map(t=>t.size));
+    assert.equal(model.world.buffer.byteLength,length+4+64);
+  } finally { globalThis.createImageBitmap=saved; }
+});

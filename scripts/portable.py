@@ -8,6 +8,7 @@ html = re.sub(r'<link rel="stylesheet" href="([^"]+)">', lambda m: '<style>' + (
 html = re.sub(r'<script src="([^"]+)"></script>', lambda m: '<script>' + (source/m[1]).read_text().replace('</script', r'<\/script') + '</script>', html)
 html = re.sub(r'<a [^>]*href="../studio/">[^<]+</a>', '', html)
 html = html.replace('SketchUp 파일이 있다면 ', '')
+html = html.replace('<a href="prompt/">Prompt Studio ↗</a>', '')
 assert '<script src=' not in html and 'rel="stylesheet"' not in html
 out = root / 'release'
 out.mkdir(exist_ok=True)
