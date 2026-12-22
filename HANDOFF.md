@@ -17,7 +17,7 @@
 | 기준 커밋 | `main` = 이 문서를 넣은 커밋. 그 직전 `76e99d1` (README 개편) |
 | 실행 | `./setup.sh` → `./start.sh` (Mac, 리눅스), `start.bat` (Windows) → http://localhost:4173/smart/ |
 | 핵심 의존성 | Node.js 22(외부 npm 패키지 0개), Ollama `qwen3:8b`, Mac은 Apple Vision + Foundation Models, 그 밖은 Ollama `qwen3-vl:8b-instruct`, `.skp`는 Blender 5 Python 또는 브라우저 Pyodide |
-| 시험 | `npm test`. 원래 작업 폴더 133/133 통과. **GitHub에서 새로 받으면 106개 중 77 통과, 29 실패**(시험 자료가 저장소에 없음. 12절) |
+| 시험 | `npm test`. GitHub에서 새로 받으면 135개 중 **87 통과, 0 실패, 48 건너뜀**(시험 자료가 없는 45개와 Blender가 없는 3개. 12절). 원래 작업 폴더는 2026-12-21에 133/133 통과, 시험을 고친 뒤에는 미검증 |
 | 검증된 OS | macOS 27.3 (M5 Pro 48GB) 한 대. **Windows 미검증** |
 | 하지 않은 것 | 2.x가 쓴 프롬프트로 실제 이미지를 만들어 실사화 품질을 본 적 없음(예전 STEP 02·04 프롬프트로 만든 16장 기록은 있음, 12절) |
 
@@ -44,7 +44,7 @@
 | 경로 | 크기 | 내용 | 필요성 |
 |---|---|---|---|
 | 브랜치 `wip/model-facts` (`1db03e4`) | 커밋 1개 | 미완성 연구: 3D 모델 사실(물체 종류·재질·카메라)을 추론에 넣기, 같은 입력 재사용. 9개 파일 +109/−12. 새 파일 `studio/facts.js` | 이어서 연구하려면 필요. **GitHub에 올리지 않음** |
-| `test/seen/*.json` | 40KB, 10개 | Apple 비전 모델이 실제 이미지를 보고 낸 관찰값. 시험 자료 | `npm test` 통과에 필요 |
+| `test/seen/*.json` | 40KB, 10개 | Apple 비전 모델이 실제 이미지를 보고 낸 관찰값. 시험 자료 | 이 자료를 쓰는 시험에 필요(없으면 건너뜀) |
 | `v2/benchmark/images/`, `v2/benchmark/seen/`, `v2/benchmark/prompts/` | 5.5MB | 기준 원본 이미지 4장(S1 라운지, S2 조감, S3 천장)과 관찰값 | 시험·벤치마크에 필요 |
 | `step02/results/` | 24MB | 예전에 실제로 만든 실사화 결과 이미지 10장(A~D3)과 `marks.json` | 시험·결과 비교 엔진 평가에 필요 |
 | `step04/runs/` | 14MB | 부분 수정 실험 결과 이미지 | 평가 재현에 필요 |
@@ -113,7 +113,7 @@ Windows: `start.bat` 두 번 누르기 (안에서 `setup.ps1 -Start`), 명령은
 | `scripts/rules-doc.js` | `docs/rules.md` 만들기 | 예 |
 | `step02/`~`step05/`, `step03/` | 예전 실험 단계 코드와 보고서 | 기록 |
 | `docs/` | 설치와 사용 가이드, 규칙 목록, 연구, 설명서 스크린샷(`guide/`), README 그림(`readme/`) | 예 |
-| `test/` | 시험 9개 파일 | 예 |
+| `test/` | 시험 9개 파일과 시험 자료 확인(`fixtures.js`) | 예 |
 | 루트 `*.md` | `DEPLOY.md`(배포 기록), `PROJECT_AUDIT.md`, `DEVELOPMENT_ROADMAP.md`, `QUALITY_BENCHMARK.md`, `PROMPT_ENGINE_V2.md`, `ARCHVIZ_RESEARCH.md` (예전 기록) | 기록 |
 
 README 그림을 다시 만들 때: `node docs/readme/demo-model.js 견본.glb`로 개인 자료 없는 데모 모델(견본 열람실, 상자 269개)을 만들고, 3D 화면에서 찍은 캡처를 `docs/readme/plates.html` 옆에 두고 브라우저로 연다(그 파일이 `capture.png`, `studio.png`, `request.png`, `result.png`를 찾는다).
@@ -235,7 +235,7 @@ Ollama나 모델이 없어도 `[선택]`으로 표시하고 기본 모드로 시
 ## 10. 해결하지 못한 버그와 기술적 한계
 
 **결정이 필요한 것**
-1. 시험 자료(1절 표)를 저장소에 넣을지. 지금은 GitHub에서 받으면 `npm test`가 29개 실패한다. 선택지: 자료를 별도 비공개 저장소나 Release 첨부로 두기 / 자료가 없을 때 그 시험을 건너뛰게 바꾸기 / 그대로 두기.
+1. 시험 자료(1절 표)를 별도 비공개 저장소나 Release 첨부로 보관할지. `npm test`는 자료가 없는 시험을 이유와 함께 건너뛰게 바꿨다(2026-12-22). 그래서 새로 받은 사본과 GitHub Actions에서는 이미지 관찰값과 결과 비교를 쓰는 45개가 검증되지 않는다.
 2. `wip/model-facts`를 GitHub에 올려 보존할지(배포에는 넣지 않음).
 3. 빈 Vercel 프로젝트 `web`을 지울지.
 4. API판(설치 없이 웹에서 AI)을 만들지. 만든다면 모델·키 방식. 바꿀 곳과 비용 추정은 `DEPLOY.md` 4절.
@@ -299,7 +299,7 @@ Ollama나 모델이 없어도 `[선택]`으로 표시하고 기본 모드로 시
 - `PROMPT_ENGINE_V2.md`: v2가 앱에 연결되지 않았다(지금 smart와 simple이 C 틀을 씀).
 - `smart/README.md`: Apple Intelligence가 꼭 필요하고 Windows는 AI 추론 불가(2.3.0부터 Ollama 비전으로 가능, 미검증).
 - `studio/README.md`: 배포본에 없다(Mac 2.2와 웹판에 있음).
-- `DEPLOY.md` 제목 "2.1 기준"과 시험 122개(뒤 절은 2.3.0, 지금 133개).
+- `DEPLOY.md` 제목 "2.1 기준"과 시험 122개(뒤 절은 2.3.0, 지금 135개).
 - `simple/README.md`: 배포본이 simple을 먼저 연다(웹은 `/smart/`로 감).
 - `step05/README.md`: qwen3:8b 안 씀, 분석은 배포에서 빼자(둘 다 뒤에 뒤집힘).
 - `docs/research.md`의 이미지 모델 이름은 2026-12-19 기준, 다시 확인하지 않음.
@@ -311,8 +311,11 @@ Ollama나 모델이 없어도 `[선택]`으로 표시하고 기본 모드로 시
 
 ### 자동 시험 (`npm test`, Node 내장 `node:test`)
 - 파일: `test/*.test.js`(cli, engine, line, pro, seen, server, sketchup, skp, standalone), `v2/v2.test.js`, `step02/step02.test.js`, `simple/simple.test.js`, `step04/step04.test.js`, `step05/step05.test.js`, `smart/smart.test.js`(모델 없이 도는 11개), `studio/studio.test.js`, `studio/smart-link.test.js`.
-- 원래 작업 폴더(시험 자료 있음): **133 통과, 0 실패** (2026-12-21).
-- GitHub에서 새로 받은 사본: **106개 중 77 통과, 29 실패**(2026-12-21 직접 확인). 원인은 모두 저장소에 없는 자료: `test/seen/*.json`, `v2/benchmark/seen/*.json`, `v2/benchmark/images/*.png`, `step02/results/*.png`, `step05/truth.json`. 코드 오류가 아니다. 영향 받는 파일: `test/engine.test.js` 등 `seen` 관찰을 쓰는 시험, `simple/simple.test.js`, `step04`, `step05`.
+- 원래 작업 폴더(시험 자료 있음): **133 통과, 0 실패** (2026-12-21). 2026-12-22에 시험을 고친 뒤에는 이 폴더에서 다시 돌리지 않았다(**미검증**). `step04` 시험 2개를 분석 있음과 없음으로 나눠 전체가 135개가 됐으므로, 자료와 Blender가 있으면 135 통과, 0 건너뜀이어야 한다.
+- GitHub에서 새로 받은 사본: **135개 중 87 통과, 0 실패, 48 건너뜀** (2026-12-22, Linux, Node 22). 건너뛴 이유는 시험 자료 없음 45개, Blender 5의 Python 없음 3개.
+- 건너뛰는 방법: `test/fixtures.js`의 `missing(파일…)`이 필요한 자료가 있는지 보고, 없으면 `# SKIP 시험 자료 없음: 파일 이름`을 출력한다. 자료가 있으면 그대로 돈다. 자료가 있는데 값이 다르거나 읽지 못하면 실패한다. 자료를 쓰는 시험을 새로 만들 때도 이 함수를 쓴다.
+- 고치기 전(2026-12-22 새 사본): 106개 중 74 통과, 29 실패, 3 건너뜀. 29개 모두 저장소에 없는 자료(`test/seen/*.json`, `v2/benchmark/seen/*.json`, `v2/benchmark/images/*.png`, `step05/truth.json`)를 열다가 났고, 코드 오류는 없었다. 그중 4개는 파일 전체가 열리지 않은 것(`simple`, `step04`, `step05`, `v2`)이라, 자료가 필요 없는 시험까지 돌지 않아 전체가 106개로 보였다.
+- 자동 실행: `.github/workflows/test.yml`이 `main`에 push할 때와 PR에서 Node 22로 `npm test`를 돌린다.
 
 ### 실제 모델 실행 기록 (이미지 생성 없음)
 | 무엇 | 자료 | 조건 | 결과 | 근거 |
@@ -365,7 +368,7 @@ Ollama나 모델이 없어도 `[선택]`으로 표시하고 기본 모드로 시
 | 비교 | 차이 |
 |---|---|
 | `main` vs `v2.3.0` | 문서만 다름(README, DEPLOY, 가이드, `docs/readme/`, 이 문서, `.env.example`, `.gitignore`). 프로그램 동작 같음 |
-| Release macOS ZIP vs 소스 | `scripts/release.py`가 뺀 것: `test/`, `step03/`, `*.test.js`, `smart/bench/`, `v2/benchmark/`, `mac/`, `scripts/`, Vercel 파일, `DEPLOY.md`, 연구 문서, `*.command`, 그리고 `.bat`/`.ps1` |
+| Release macOS ZIP vs 소스 | `scripts/release.py`가 뺀 것: `test/`, `.github/`(2026-12-22 추가), `step03/`, `*.test.js`, `smart/bench/`, `v2/benchmark/`, `mac/`, `scripts/`, Vercel 파일, `DEPLOY.md`, 연구 문서, `*.command`, 그리고 `.bat`/`.ps1` |
 | Release Windows ZIP vs 소스 | 위와 같고, 대신 `.sh`/`.swift`를 뺌 |
 | 웹판 vs 소스 | `.vercelignore`가 고른 정적 파일 38개만(화면, 엔진 일부, three.js). 서버·AI·CLI 없음. `/ready` 404로 웹을 판단 |
 | Mac 앱 2.2 (`dist/`) vs 소스 | `v2.2.0` 시점. 앱 번들 안에 Node와 분석기 포함. 그 뒤의 CLI, 기본 모드, Ollama 비전 경로는 없음 |

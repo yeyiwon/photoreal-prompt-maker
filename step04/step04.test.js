@@ -1,12 +1,14 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const control = require('./control.js'); const compose = require('../simple/compose.js');
 const state = { images: [{ id: 'a', name: '라운지.png', role: 'source', w: 1600, h: 801 }] };
-const seen = { ...state, images: [{ ...state.images[0], seen: require('../v2/benchmark/seen/S1-lounge.json') }] };
+const { missing } = require('../test/fixtures.js'); const SEEN = 'v2/benchmark/seen/S1-lounge.json'; const noSeen = missing(SEEN);
+const seen = noSeen ? null : { ...state, images: [{ ...state.images[0], seen: require(`../${SEEN}`) }] };
+const CASES = [['분석 없음', state, false], ['분석 있음', seen, noSeen]]; // 분석 없는 쪽은 자료 없이도 돈다
 const area = require('./area.js');
 const part = (text, n) => text.split('\n\n').find((b) => b.startsWith(n));
 const every = function* (keys = control.SETTINGS, pick = {}) { if (!keys.length) { yield pick; return; } for (const [id] of keys[0][3]) yield* every(keys.slice(1), { ...pick, [keys[0][0]]: id }); };
 
-test('모두 기본이면 시험한 C와 같다', () => { for (const s of [state, seen]) { const r = control(s); assert.equal(r.prompt, compose(s)); assert.deepEqual(r.effects, []); } });
+for (const [name, s, skip] of CASES) test(`모두 기본이면 시험한 C와 같다 (${name})`, { skip }, () => { const r = control(s); assert.equal(r.prompt, compose(s)); assert.deepEqual(r.effects, []); });
 
 test('고를 수 있는 모든 조합에서 글이 나오고, 고른 설정은 빠짐없이 글을 바꾸며, 카메라와 금지 문장은 그대로다', () => {
   const base = control(state).prompt; let ok = 0; let blocked = 0;
@@ -18,9 +20,9 @@ test('고를 수 있는 모든 조합에서 글이 나오고, 고른 설정은 �
   assert.ok(ok > 10000 && blocked > 10000);
 });
 
-test('설정 두 개씩 모든 짝: 부딪히면 막고, 아니면 둘 다 글에 나타난다', () => {
+for (const [name, s, skip] of CASES) test(`설정 두 개씩 모든 짝: 부딪히면 막고, 아니면 둘 다 글에 나타난다 (${name})`, { skip }, () => {
   const S = control.SETTINGS;
-  for (const s of [state, seen]) S.forEach(([a, , ba, as], i) => S.slice(i + 1).forEach(([b, , bb, bs]) => as.forEach(([x]) => bs.forEach(([y]) => {
+  S.forEach(([a, , ba, as], i) => S.slice(i + 1).forEach(([b, , bb, bs]) => as.forEach(([x]) => bs.forEach(([y]) => {
     const pick = { [a]: x, [b]: y }; if (x === 'dusk' && b !== 'lamps') pick.lamps = 'on';
     const why = S.map(([k]) => control.clash(pick, k, control.full(pick)[k])).find(Boolean);
     if (why) { assert.throws(() => control(s, pick), new RegExp(why.slice(0, 8))); return; }
@@ -65,7 +67,7 @@ test('부분 수정 글은 고칠 자리를 한정하고, 나머지와 보호 �
 });
 
 // 아래 시험은 STEP 02 이미지와 ffmpeg를 쓴다. 수치는 보고서에 적은 것과 같아야 한다.
-test('변경 탐지: 보고서에 적은 수치가 그대로 나온다', async () => {
+test('변경 탐지: 보고서에 적은 수치가 그대로 나온다', { skip: missing('step04/evaluation.json', 'v2/benchmark/images/S1-lounge-source.png', ...['A', 'B', 'B2', 'B3', 'C', 'C2', 'C3', 'D', 'D2', 'D3'].map((k) => `step02/results/${k}.png`)) }, async () => {
   const r = await require('./evaluate.js').run(); assert.deepEqual(JSON.parse(JSON.stringify(r)), require('./evaluation.json'));
   assert.equal(r.same, 0); r.planted.forEach((p) => assert.equal(p.found, p.tried, p.name));
   assert.equal(r.outside['고른 곳 안만 바뀜'], 0); assert.ok(r.outside['다시 저장하고 고른 곳 안만 바뀜'] < 0.01); assert.ok(r.outside['통째로 다시 만든 이미지(C 1회차와 2회차)'] > 0.3);

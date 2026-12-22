@@ -17,7 +17,7 @@ import zipfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = json.loads((ROOT / "package.json").read_text())["version"]
 NAME = f"photoreal-prompt-maker-{VERSION}"
-DEV = ["scripts/cover-views.py", "scripts/cover-features.js", "scripts/train-covers.py", "HANDOFF.md", ".env.example", "docs/readme/*.js", "docs/readme/*.html", "scripts/portable.py", "test/*", "step03/*", "*.test.js", "smart/bench/*", "v2/benchmark/*", "smart/score-eyes.js", "mac/*", "scripts/pack.sh", "scripts/skp-web.sh", "scripts/release.py",
+DEV = ["scripts/cover-views.py", "scripts/cover-features.js", "scripts/train-covers.py", "HANDOFF.md", ".env.example", "docs/readme/*.js", "docs/readme/*.html", "scripts/portable.py", "test/*", ".github/*", "step03/*", "*.test.js", "smart/bench/*", "v2/benchmark/*", "smart/score-eyes.js", "mac/*", "scripts/pack.sh", "scripts/skp-web.sh", "scripts/release.py",
        "vercel.json", ".vercelignore", ".gitignore", ".gitattributes", "DEPLOY.md", "ARCHVIZ_RESEARCH.md", "PROMPT_ENGINE_V2.md", "PROJECT_AUDIT.md", "QUALITY_BENCHMARK.md",
        "DEVELOPMENT_ROADMAP.md", "docs/research.md", "*/REPORT.md", "*.command"]
 ONLY = {"macos": ["*.bat", "*.ps1"], "windows": ["*.sh", "*.swift"]}
