@@ -1,11 +1,11 @@
 // 프롬프트 글의 규칙만 시험한다. 통과했다고 실사 이미지가 좋다는 뜻은 아니다.
 const test = require('node:test'); const assert = require('node:assert');
-const V2 = require('./prompt.js'); const X = require('./edges.js'); const scenes = require('./make.js');
+const V2 = require('./prompt.js'); const X = require('./edges.js'); const { missing } = require('../test/fixtures.js');
 const im = (x = {}) => ({ id: 'a', name: 'x.png', role: 'source', w: 1920, h: 1080, ...x });
 const build = (state = {}, scene) => V2.build({ request: '', images: [im()], ...state }, scene);
 
-test('세 장면 모두 아홉 단계이고 렌즈, 재구도, 과장 표현이 없다', () => {
-  scenes.forEach(({ id, prompts }) => ['C', 'D'].forEach((k) => {
+test('세 장면 모두 아홉 단계이고 렌즈, 재구도, 과장 표현이 없다', { skip: missing(...['S1-lounge', 'S2-aerial', 'S3-ceiling'].map((f) => `v2/benchmark/seen/${f}.json`)) }, () => {
+  require('./make.js').forEach(({ id, prompts }) => ['C', 'D'].forEach((k) => {
     const p = prompts[k]; const l = V2.lint(p);
     assert.deepEqual([l.lens, l.hype, l.reframe], [[], [], []], `${id} ${k}`);
     assert.equal(p.match(/^0\d /gm).length, 9);
